@@ -14,7 +14,8 @@ const BOUNDARY = 'boundary';
 const PAYLOAD_KEYS = new Set(['content', 'new_string', 'old_string', 'newText', 'oldText', 'description', 'prompt', 'new_source']);
 const SEARCH_TOOL = /^(Grep|Glob)$|^mcp__.*(search|tree|find|glob|grep)/i;
 const SEARCH_COMMAND = /(^|[\s;&|(`])(rg|ag|ack|fd|find|tree|du|rsync|tar|zip)(\s|$)|\bgrep\s[^|;&]*-[a-zA-Z]*[rR]|\bgit\s+(-C\s+\S+\s+)?grep\b|\bls\s[^|;&]*-[a-zA-Z]*R|--recursive|\b(os\.walk|rglob|glob|readdir|readdirSync|scandir|listdir|walk)\b/;
-const GLOB = /[*?[{]/;
+const WALKER_COMMAND = /(^|[\s;&|(`])((\S*\/)?(node|python\d*(\.\d+)?|ruby|perl|php|deno|bun|tsx|npx|sh|bash|zsh|fish|osascript|ditto)(\s|$)|cp\s+(-\S*\s+)*-\S*[rRa]|scp\s+-\S*r|\S*\.(c?js|mjs|ts|py|rb|pl|sh)(\s|$))/;
+const GLOB =/[*?[{]/;
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
 const cacheDir = () => path.join(process.env.TMPDIR || '/tmp', 'vault-boundary-' + process.getuid());
@@ -76,7 +77,7 @@ function touched(input, config, configPath) {
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
   const texts = pathSources(toolInput);
-  const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && SEARCH_COMMAND.test(texts.join('\n')));
+  const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && [SEARCH_COMMAND, WALKER_COMMAND].some(re => re.test(texts.join('\n'))));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
   const outside = Object.entries(config.compartments || {})

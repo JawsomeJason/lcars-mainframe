@@ -161,3 +161,18 @@ test('proof refuses to pass when the canary is missing from the compartment', ()
   fs.rmSync(path.join(compartment, `${canary}.md`));
   assert.equal(proof().status, 2);
 });
+
+test('the weekly archive plist fills in and runs the archive script every Sunday at 03:00', { skip: process.platform !== 'darwin' && 'plutil is macOS only' }, () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plist-')));
+  const filled = path.join(dir, 'job.plist');
+  const template = fs.readFileSync(path.join(__dirname, '..', 'launchd', 'compartment-archive.plist'), 'utf8');
+  fs.writeFileSync(filled, template.replaceAll('@REPO@', '/repo').replaceAll('@HOME@', '/Users/me').replaceAll('@CODENAME@', 'proto'));
+  assert.equal(spawnSync('plutil', ['-lint', filled]).status, 0);
+  const job = JSON.parse(spawnSync('plutil', ['-convert', 'json', '-o', '-', filled], { encoding: 'utf8' }).stdout);
+  assert.equal(job.Label, 'lcars.compartment-archive.proto');
+  assert.deepEqual(job.StartCalendarInterval, { Weekday: 0, Hour: 3, Minute: 0 });
+  assert.deepEqual(job.ProgramArguments.slice(-2), ['/repo/bin/compartment-archive.sh', 'proto']);
+  assert.doesNotMatch(JSON.stringify(job), /@[A-Z]+@/);
+  const shown = spawnSync('/bin/sh', ['-c', job.ProgramArguments[2].replace('exec "$1"', 'echo "$1"'), ...job.ProgramArguments.slice(3)], { encoding: 'utf8', env: { HOME: '/Users/me' } });
+  assert.equal(shown.stdout.trim(), '/repo/bin/compartment-archive.sh proto /Users/me/Sync/proto /Users/me/Library/CloudStorage/Dropbox/Backups/compartments 8');
+});

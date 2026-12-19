@@ -43,7 +43,13 @@ After PR 3 merges, copy the hook from `/Users/jason/code/lcars-mainframe/hooks/v
 	age-keygen -y ~/.config/jobs/romulus/age.key > ~/.config/jobs/romulus/age.pub
 	```
 
-2. Schedule this command weekly:
+2. Schedule the archive weekly, Sunday at 03:00. A Claude session cannot run it, so launchd does. Install the job from `launchd/compartment-archive.plist`:
+
+	```sh
+	f=~/Library/LaunchAgents/lcars.compartment-archive.romulus.plist && sed -e "s|@REPO@|$HOME/code/lcars-mainframe|g" -e "s|@HOME@|$HOME|g" -e "s|@CODENAME@|romulus|g" ~/code/lcars-mainframe/launchd/compartment-archive.plist > "$f" && launchctl bootstrap gui/$(id -u) "$f"
+	```
+
+	The job runs this command:
 
 	```sh
 	/Users/jason/code/lcars-mainframe/bin/compartment-archive.sh romulus /Users/jason/Sync/romulus "/Users/jason/Library/CloudStorage/Dropbox/Backups/compartments" 8
@@ -66,6 +72,25 @@ bin/compartment-proof.js romulus --compartment ~/Sync/romulus --outside ~/Sync/m
 ```
 
 The script checks that the canary is in the compartment. It then searches each `--outside` folder for the canary and for every entry in `~/.config/jobs/forbidden-names`. It searches file names, file contents, and every git object, and it changes nothing. It prints counts and paths, never the matched text. It exits 0 when nothing is found outside.
+
+## Clean a job's names out of the personal vault
+
+Run this in a plain terminal when the proof finds names in the personal vault. Pass `--move` once for each work connector in `local/connectors`:
+
+```sh
+bin/vault-clean.js --vault ~/Sync/memory-alpha --backup ~/.local/share/vault-backup-YYYY-MM-DD --stage ~/.local/share/vault-connectors-YYYY-MM-DD --move jira
+```
+
+The script stops at the first failure and prints counts, never a name. It runs these steps in order:
+
+1. Writes a tar of the vault, `.git` included, into `--backup`.
+2. Moves each `--move` connector into `--stage`.
+3. Replaces each name in `~/.config/jobs/forbidden-names` with the codename, in every file and file name outside `.git`.
+4. Commits the result, rewrites the vault's git history with `git filter-repo`, and runs `git gc`.
+5. Counts Syncthing version and conflict files.
+6. Runs `lesson-scan` over the vault and searches every git object. It exits 0 only when nothing is found.
+
+Afterwards, move the staged connectors into the compartment's `connectors` folder. Force-push the vault's branches, and empty `.stversions` in the vault folder on every other device.
 
 ## Move a lesson up
 

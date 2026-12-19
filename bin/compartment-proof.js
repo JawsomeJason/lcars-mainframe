@@ -3,8 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { scan } = require('../lib/lesson-scan');
+const { scan, gitDenyEntries } = require('../lib/lesson-scan');
 
 const USAGE = `compartment-proof <codename> --compartment <folder> --outside <folder>... [--deny <file>]
 
@@ -61,20 +60,9 @@ function searchTree(dir) {
   return found;
 }
 
-function searchGit(dir) {
-  if (!fs.existsSync(path.join(dir, '.git'))) return Promise.resolve([]);
-  return new Promise((resolve, reject) => {
-    const git = spawn('git', ['-C', dir, 'cat-file', '--batch-all-objects', '--batch'], { stdio: ['ignore', 'pipe', 'inherit'] });
-    const found = new Map();
-    let tail = '';
-    git.stdout.setEncoding('utf8');
-    git.stdout.on('data', (chunk) => {
-      const text = tail + chunk;
-      for (const h of hits(`${dir} (git objects)`, text)) found.set(h.what, h);
-      tail = text.slice(-512);
-    });
-    git.on('close', (code) => (code ? reject(Error(`git cat-file failed in ${dir}`)) : resolve([...found.values()])));
-  });
+async function searchGit(dir) {
+  if (!fs.existsSync(path.join(dir, '.git'))) return [];
+  return (await gitDenyEntries(dir, terms)).map((entry) => ({ where: `${dir} (git objects)`, what: label(entry) }));
 }
 
 (async () => {
