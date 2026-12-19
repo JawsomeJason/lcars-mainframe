@@ -7,15 +7,15 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 const HOOK = path.join(__dirname, '..', 'hooks', 'vault-boundary.js');
-const ACCOUNTS = { personal: 'me@example.com', harbor: 'harbor@example.org', lantern: 'lantern@example.net' };
+const ACCOUNTS = { personal: 'me@example.com', romulus: 'romulus@example.org', lantern: 'lantern@example.net' };
 
 function rig() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vb-')));
   const vault = path.join(root, 'my vault');
-  for (const dir of ['00 Human', 'Machine/Outputs', 'Machine/Work/harbor', 'Machine/Work/lantern', 'Machine/Work/orchid']) {
+  for (const dir of ['00 Human', 'Machine/Outputs', 'Machine/Work/romulus', 'Machine/Work/lantern', 'Machine/Work/orchid']) {
     fs.mkdirSync(path.join(vault, dir), { recursive: true });
   }
-  for (const file of ['00 Human/idea.md', 'Machine/AGENTS.md', 'Machine/Work/AGENTS.md', 'Machine/Work/harbor/note.md', 'Machine/Work/lantern/note.md']) {
+  for (const file of ['00 Human/idea.md', 'Machine/AGENTS.md', 'Machine/Work/AGENTS.md', 'Machine/Work/romulus/note.md', 'Machine/Work/lantern/note.md']) {
     fs.writeFileSync(path.join(vault, file), 'x\n');
   }
   fs.symlinkSync(path.join(vault, 'Machine/Work/lantern'), path.join(root, 'shortcut'));
@@ -23,7 +23,7 @@ function rig() {
   fs.mkdirSync(path.dirname(config), { recursive: true });
   fs.writeFileSync(config, JSON.stringify({
     vault, personal: [ACCOUNTS.personal.toUpperCase()],
-    compartments: { harbor: [ACCOUNTS.harbor], lantern: [ACCOUNTS.lantern] },
+    compartments: { romulus: [ACCOUNTS.romulus], lantern: [ACCOUNTS.lantern] },
   }));
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
@@ -52,7 +52,7 @@ const write = file => ({ tool_name: 'Write', tool_input: { file_path: file, cont
 
 test('each account writes only its own area', () => {
   const r = rig();
-  const areas = { personal: '00 Human/new.md', harbor: 'Machine/Work/harbor/new.md', lantern: 'Machine/Work/lantern/new.md' };
+  const areas = { personal: '00 Human/new.md', romulus: 'Machine/Work/romulus/new.md', lantern: 'Machine/Work/lantern/new.md' };
   for (const account of Object.keys(ACCOUNTS)) {
     for (const [area, rel] of Object.entries(areas)) {
       const { allowed, stderr } = run(r, account, write(path.join(r.vault, rel)));
@@ -63,7 +63,7 @@ test('each account writes only its own area', () => {
 
 test('a refusal names neither account email', () => {
   const r = rig();
-  const { allowed, status, stderr } = run(r, 'harbor', write(path.join(r.vault, '00 Human/new.md')));
+  const { allowed, status, stderr } = run(r, 'romulus', write(path.join(r.vault, '00 Human/new.md')));
   assert.equal(allowed, false);
   assert.equal(status, 2);
   assert.match(stderr, /personal/);
@@ -81,12 +81,12 @@ test('the Work folder note is personal', () => {
   const r = rig();
   const read = { tool_name: 'Read', tool_input: { file_path: path.join(r.vault, 'Machine/Work/AGENTS.md') } };
   assert.equal(run(r, 'personal', read).allowed, true);
-  assert.equal(run(r, 'harbor', read).allowed, false);
+  assert.equal(run(r, 'romulus', read).allowed, false);
 });
 
 test('paths outside the vault never check the account', () => {
   const r = rig();
-  const res = run(r, 'harbor', { cwd: r.root, tool_name: 'Read', tool_input: { file_path: path.join(r.root, 'elsewhere.md') } });
+  const res = run(r, 'romulus', { cwd: r.root, tool_name: 'Read', tool_input: { file_path: path.join(r.root, 'elsewhere.md') } });
   assert.equal(res.allowed, true);
   assert.equal(res.called, 0);
 });
@@ -108,7 +108,7 @@ test('bypasses: symlink, case, relative, cd, git -C, interpreter, mcp input', ()
   ];
   const shellPassesPersonalArea = new Set(['relative', 'cd ~', 'chained cd']);
   for (const [name, input] of cases) {
-    assert.equal(run(r, 'harbor', input).allowed, false, 'harbor ' + name);
+    assert.equal(run(r, 'romulus', input).allowed, false, 'romulus ' + name);
     assert.equal(run(r, 'lantern', input).allowed, !shellPassesPersonalArea.has(name), 'lantern ' + name);
   }
 });
@@ -136,15 +136,15 @@ test('a search inside one area is allowed for its account', () => {
   const r = rig();
   const human = { tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(r.vault, '00 Human') } };
   assert.equal(run(r, 'personal', human).allowed, true);
-  assert.equal(run(r, 'harbor', human).allowed, false);
-  const own = { cwd: path.join(r.vault, 'Machine/Work/harbor'), tool_name: 'Bash', tool_input: { command: 'rg x' } };
-  assert.equal(run(r, 'harbor', own).allowed, true);
+  assert.equal(run(r, 'romulus', human).allowed, false);
+  const own = { cwd: path.join(r.vault, 'Machine/Work/romulus'), tool_name: 'Bash', tool_input: { command: 'rg x' } };
+  assert.equal(run(r, 'romulus', own).allowed, true);
   assert.equal(run(r, 'personal', own).allowed, false);
 });
 
 test('text a tool writes is not read as a path', () => {
   const r = rig();
-  const input = { tool_name: 'Write', tool_input: { file_path: path.join(r.vault, '00 Human/n.md'), content: path.join(r.vault, 'Machine/Work/harbor') } };
+  const input = { tool_name: 'Write', tool_input: { file_path: path.join(r.vault, '00 Human/n.md'), content: path.join(r.vault, 'Machine/Work/romulus') } };
   assert.equal(run(r, 'personal', input).allowed, true);
 });
 
@@ -190,12 +190,12 @@ test('no session may touch the boundary config or its cache', () => {
 
 test('notebook cell text is not read as a path', () => {
   const r = rig();
-  const input = { tool_name: 'NotebookEdit', tool_input: { notebook_path: path.join(r.vault, '00 Human/n.ipynb'), new_source: path.join(r.vault, 'Machine/Work/harbor') } };
+  const input = { tool_name: 'NotebookEdit', tool_input: { notebook_path: path.join(r.vault, '00 Human/n.ipynb'), new_source: path.join(r.vault, 'Machine/Work/romulus') } };
   assert.equal(run(r, 'personal', input).allowed, true);
 });
 
 test('a script that splits on a slash and mentions glob is not a search of the disk', () => {
   const r = rig();
   const input = { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: "python3 - <<'EOF'\nparts = p.split('/')\nuse glob here\nEOF" } };
-  assert.equal(run(r, 'harbor', input).allowed, true);
+  assert.equal(run(r, 'romulus', input).allowed, true);
 });

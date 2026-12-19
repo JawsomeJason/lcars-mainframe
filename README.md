@@ -66,7 +66,7 @@ Install it once per machine, from a terminal, since the hook refuses any session
 mkdir -m 700 -p ~/.claude/hooks/vault-boundary
 cp hooks/vault-boundary.js ~/.claude/hooks/vault-boundary/
 cat > ~/.claude/hooks/vault-boundary/config.json <<'JSON'
-{"vault": "/Users/you/memory-alpha", "personal": ["you@example.com"], "compartments": {"harbor": ["you@work.example"]}}
+{"vault": "/Users/you/memory-alpha", "personal": ["you@example.com"], "compartments": {"romulus": ["you@work.example"]}}
 JSON
 ```
 
