@@ -24,6 +24,16 @@ Run every command in a plain terminal. A personal Claude session cannot run them
 
 Syncthing deletes the old copy on the four other devices that share `memory-alpha`. A device with file versioning turned on keeps the deleted notes in its `.stversions` folder. Empty that folder on each device. The vault's git history on Majel also keeps any work note that was committed. The canary proof reports these leftovers by deny-list number.
 
+## Update the hook
+
+The hook needs its new code before its config changes, because the old code fails open on the new config shape. Run this line in a plain terminal:
+
+```sh
+cp /Users/jason/orca/workspaces/lcars-mainframe/compartment-prototypes/hooks/vault-boundary.js ~/.claude/hooks/vault-boundary/vault-boundary.js && node -e 'const os=require("os"),fs=require("fs"),f=os.homedir()+"/.claude/hooks/vault-boundary/config.json",c=JSON.parse(fs.readFileSync(f,"utf8")),a=c.compartments.romulus;c.compartments.romulus={path:os.homedir()+"/Sync/romulus",accounts:Array.isArray(a)?a:a.accounts};fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n")'
+```
+
+After PR 3 merges, copy the hook from `/Users/jason/code/lcars-mainframe/hooks/vault-boundary.js` instead.
+
 ## Back up a compartment every week
 
 1. Create the key pair once. Keep the private key off Majel's synced folders, and store a copy in your password manager:

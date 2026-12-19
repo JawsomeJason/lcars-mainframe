@@ -199,3 +199,38 @@ test('a script that splits on a slash and mentions glob is not a search of the d
   const input = { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: "python3 - <<'EOF'\nparts = p.split('/')\nuse glob here\nEOF" } };
   assert.equal(run(r, 'romulus', input).allowed, true);
 });
+
+function outsideRig() {
+  const r = rig();
+  const outside = path.join(r.root, 'Sync', 'romulus');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, 'note.md'), 'x\n');
+  fs.symlinkSync(outside, path.join(r.root, 'romulus-link'));
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  config.compartments.romulus = { path: outside, accounts: [ACCOUNTS.romulus] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  return { ...r, outside };
+}
+
+test('a compartment with its own path outside the vault is reachable only by its account', () => {
+  const r = outsideRig();
+  for (const account of Object.keys(ACCOUNTS)) {
+    const { allowed, stderr } = run(r, account, write(path.join(r.outside, 'new.md')));
+    assert.equal(allowed, account === 'romulus', account + ': ' + stderr);
+  }
+  assert.equal(run(r, 'personal', write(path.join(r.root, 'romulus-link', 'new.md'))).allowed, false);
+  assert.equal(run(r, 'personal', { tool_name: 'Bash', tool_input: { command: 'cat note.md' }, cwd: r.outside }).allowed, false);
+});
+
+test('a search rooted above an outside compartment is refused', () => {
+  const r = outsideRig();
+  assert.equal(run(r, 'personal', { tool_name: 'Bash', tool_input: { command: `find ${path.join(r.root, 'Sync')} -name x` } }).allowed, false);
+  assert.equal(run(r, 'personal', { tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(r.root, 'Sync') } }).allowed, false);
+});
+
+test('the personal vault and the other compartments keep working beside an outside compartment', () => {
+  const r = outsideRig();
+  assert.equal(run(r, 'personal', write(path.join(r.vault, '00 Human/new.md'))).allowed, true);
+  assert.equal(run(r, 'romulus', write(path.join(r.vault, '00 Human/new.md'))).allowed, false);
+  assert.equal(run(r, 'lantern', write(path.join(r.vault, 'Machine/Work/lantern/new.md'))).allowed, true);
+});
