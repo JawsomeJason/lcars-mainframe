@@ -8,15 +8,15 @@ Run every command in a plain terminal. A personal Claude session cannot run them
 
 ## Move a compartment out of the personal vault
 
-1. Move the folder and create its Syncthing folder:
+1. Point the vault boundary hook at `~/Sync/romulus` first, so the hook guards the new folder before it exists. See [Update the hook](#update-the-hook).
+
+2. Move the folder and create its Syncthing folder:
 
 	```sh
 	bin/compartment-move.sh romulus
 	```
 
 	The script copies `~/Sync/memory-alpha/Machine/Work/romulus` to `~/Sync/romulus`, checks the copy, and deletes the original. It makes `~/Sync/romulus` an Obsidian vault, plants a canary note, and saves the canary value in `~/.config/jobs/romulus/canary`. The new Syncthing folder `romulus` is shared with no device.
-
-2. Point the vault boundary hook at `~/Sync/romulus`. See [Update the hook](#update-the-hook).
 
 3. In Obsidian, open `~/Sync/romulus` as a vault.
 

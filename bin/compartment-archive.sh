@@ -1,7 +1,6 @@
 #!/bin/sh
 # Usage: compartment-archive.sh <codename> <compartment folder> <output folder> [keep]
 # Writes <output>/<codename>-YYYY-MM-DD.tar.age, encrypted to ~/.config/jobs/<codename>/age.pub, and keeps the newest [keep] (default 8).
-# Only the public key is needed here; the private key stays wherever restores happen.
 set -eu -o pipefail
 
 die() { echo "compartment-archive: $*" >&2; exit 2; }
