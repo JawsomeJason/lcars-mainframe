@@ -56,7 +56,7 @@ function real(p) {
   return p;
 }
 
-function areas(p, search, roots, guarded, outside) {
+function areas(p, search, roots, guarded, outside, inVault) {
   const k = key(p);
   if (guarded.some(g => under(k, g))) return [BOUNDARY];
   for (const { name, dir } of outside) if (under(k, dir) || (search && k !== '/' && under(dir, k))) return [name];
@@ -66,7 +66,7 @@ function areas(p, search, roots, guarded, outside) {
       if (k === work + '/' + name && /\.[a-z0-9]+$/.test(name)) return [PERSONAL];
       return [GLOB.test(name) ? EVERY_COMPARTMENT : name];
     }
-    if (search && k !== '/' && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
+    if (search && inVault && k !== '/' && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
     if (under(k, vault)) return [PERSONAL];
   }
   return [];
@@ -84,6 +84,7 @@ function touched(input, config, configPath) {
     .filter(([, c]) => c && c.path)
     .flatMap(([name, c]) => [c.path, real(path.resolve(c.path))].map(d => ({ name: name.toLowerCase(), dir: key(path.resolve(d)) })));
 
+  const inVault = Object.values(config.compartments || {}).some((c) => !c?.path);
   const guarded = [path.dirname(configPath), cacheDir()].flatMap(g => [key(g), key(real(g))]);
   const found = texts.map(t => words(t, cwd, tool !== 'Bash'));
   const targets = found.flatMap(f => f.dirs);
@@ -97,7 +98,7 @@ function touched(input, config, configPath) {
   const pathless = (tool === 'Grep' || tool === 'Glob') ? !toolInput.path : tool === 'Bash' && !named.length;
   const result = new Map();
   const add = (p, asSearch) => {
-    for (const candidate of [p, real(p)]) for (const area of areas(candidate, asSearch, roots, guarded, outside)) if (!result.has(area)) result.set(area, p);
+    for (const candidate of [p, real(p)]) for (const area of areas(candidate, asSearch, roots, guarded, outside, inVault)) if (!result.has(area)) result.set(area, p);
     const parts = p.split('/');
     const firstGlob = parts.findIndex(part => GLOB.test(part));
     if (firstGlob > 1) add(parts.slice(0, firstGlob).join('/'), true);

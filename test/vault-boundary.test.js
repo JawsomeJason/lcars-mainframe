@@ -256,3 +256,21 @@ test('a program that can walk a folder is a search of the folders it is given', 
   const copyOne = { cwd: r.root, tool_name: 'Bash', tool_input: { command: `cp "${path.join(r.vault, '00 Human/idea.md')}" /tmp/idea.md` } };
   assert.equal(run(r, 'personal', copyOne).allowed, true);
 });
+
+test('a whole-vault read reaches no compartment once every compartment has its own path', () => {
+  const r = outsideRig();
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  const lantern = path.join(r.root, 'Sync', 'lantern');
+  fs.mkdirSync(lantern, { recursive: true });
+  config.compartments.lantern = { path: lantern, accounts: [ACCOUNTS.lantern] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  for (const wholeVault of [
+    { cwd: r.vault, tool_name: 'Bash', tool_input: { command: `rg secret "${r.vault}"` } },
+    { tool_name: 'Grep', tool_input: { pattern: 'secret', path: r.vault } },
+  ]) {
+    assert.equal(run(r, 'personal', wholeVault).allowed, true, JSON.stringify(wholeVault.tool_input));
+    assert.equal(run(r, 'romulus', wholeVault).allowed, false);
+  }
+  assert.equal(run(r, 'personal', { tool_name: 'Bash', tool_input: { command: `find ${path.join(r.root, 'Sync')} -name x` } }).allowed, false);
+  assert.equal(run(r, 'personal', { cwd: r.root, tool_name: 'Bash', tool_input: { command: `node walk.js "${path.join(r.root, 'Sync')}"` } }).allowed, false);
+});
