@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // usage: node vault-boundary.js <folder>/config.json   (hook input JSON on stdin; exit 2 refuses the call)
-// config: {"vault": "/abs/path", "personal": [emails], "compartments": {"<codename>": [emails]}}
+// config: {"vault": "/abs/path", "personal": [emails], "compartments": {"<codename>": [emails] | {"path": "/abs/path", "accounts": [emails]}}}
+// A compartment without a path lives at <vault>/Machine/Work/<codename>.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -54,9 +55,10 @@ function real(p) {
   return p;
 }
 
-function areas(p, search, roots, guarded) {
+function areas(p, search, roots, guarded, outside) {
   const k = key(p);
   if (guarded.some(g => under(k, g))) return [BOUNDARY];
+  for (const { name, dir } of outside) if (under(k, dir) || (search && k !== '/' && under(dir, k))) return [name];
   for (const { vault, work } of roots) {
     if (under(k, work) && k !== work) {
       const name = k.slice(work.length + 1).split('/')[0];
@@ -77,6 +79,9 @@ function touched(input, config, configPath) {
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && SEARCH_COMMAND.test(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
+  const outside = Object.entries(config.compartments || {})
+    .filter(([, c]) => c && c.path)
+    .flatMap(([name, c]) => [c.path, real(path.resolve(c.path))].map(d => ({ name: name.toLowerCase(), dir: key(path.resolve(d)) })));
 
   const guarded = [path.dirname(configPath), cacheDir()].flatMap(g => [key(g), key(real(g))]);
   const found = texts.map(t => words(t, cwd, tool !== 'Bash'));
@@ -91,7 +96,7 @@ function touched(input, config, configPath) {
   const pathless = (tool === 'Grep' || tool === 'Glob') ? !toolInput.path : tool === 'Bash' && !named.length;
   const result = new Map();
   const add = (p, asSearch) => {
-    for (const candidate of [p, real(p)]) for (const area of areas(candidate, asSearch, roots, guarded)) if (!result.has(area)) result.set(area, p);
+    for (const candidate of [p, real(p)]) for (const area of areas(candidate, asSearch, roots, guarded, outside)) if (!result.has(area)) result.set(area, p);
     const parts = p.split('/');
     const firstGlob = parts.findIndex(part => GLOB.test(part));
     if (firstGlob > 1) add(parts.slice(0, firstGlob).join('/'), true);
@@ -133,7 +138,7 @@ function roles(email, config) {
   if (!email) return out;
   const has = list => (list || []).some(e => e.toLowerCase() === email);
   if (has(config.personal)) out.add(PERSONAL);
-  for (const [name, emails] of Object.entries(config.compartments || {})) if (has(emails)) out.add(name.toLowerCase());
+  for (const [name, c] of Object.entries(config.compartments || {})) if (has(Array.isArray(c) ? c : c?.accounts)) out.add(name.toLowerCase());
   return out;
 }
 
