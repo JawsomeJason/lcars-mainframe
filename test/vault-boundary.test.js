@@ -104,11 +104,10 @@ test('bypasses: symlink, case, relative, cd, git -C, interpreter, mcp input', ()
     ['home', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'cat $HOME/../vault/Machine/Work/lantern/note.md' } }],
     ['mcp', { tool_name: 'mcp__filesystem__read_multiple_files', tool_input: { paths: ['/tmp/a', path.join(lantern, 'note.md')] } }],
   ];
-  // A shell started at the vault root touches the personal area, so lantern is refused there too.
-  const fromVaultRoot = new Set(['relative']);
+  const cwdInPersonalArea = new Set(['relative']);
   for (const [name, input] of cases) {
     assert.equal(run(r, 'harbor', input).allowed, false, 'harbor ' + name);
-    assert.equal(run(r, 'lantern', input).allowed, !fromVaultRoot.has(name), 'lantern ' + name);
+    assert.equal(run(r, 'lantern', input).allowed, !cwdInPersonalArea.has(name), 'lantern ' + name);
   }
 });
 

@@ -57,7 +57,7 @@ A **journal connector** writes what happened into the daily notes' `## Activity`
 - A search rooted at `Machine/Work/` or any folder above it is refused for every account.
 - Any other account, or a signed-out session, is refused anywhere in the vault.
 
-The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, `cd`, `pushd` and `git -C` targets, and symlinks, and compares paths without case. It skips text the tool writes (`content`, `new_string` and the like). It checks the account with `claude auth status` once per session, only when a call reaches the vault.
+The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, `cd`, `pushd` and `git -C` targets, and symlinks, and compares paths without case. It skips text the tool writes, such as `content` and `new_string`. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
 
 Install it once per machine:
 
@@ -71,7 +71,7 @@ JSON
 
 Then add `node "$HOME/.claude/hooks/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
 
-Limits: a script can still read what it opens itself (`node script.js` with no vault path on its command line), a hard link is not seen, and files that sync to another machine leave the hook behind.
+The hook has three limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. The hook does not see a hard link. Files that sync to another machine are outside its reach.
 
 ## Make it yours without forking
 

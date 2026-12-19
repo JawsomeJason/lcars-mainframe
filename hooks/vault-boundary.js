@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 'use strict';
-// Claude Code PreToolUse hook: keeps each Claude account inside its own area of a Memory Alpha vault.
 // usage: node vault-boundary.js <config.json>   (hook input JSON on stdin; exit 2 refuses the call)
 // config: {"vault": "/abs/path", "personal": [emails], "compartments": {"<codename>": [emails]}}
 const fs = require('node:fs');
@@ -8,9 +7,9 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
-const ALL = '*';
+const EVERY_COMPARTMENT = '*';
 const PERSONAL = 'personal';
-const TEXT_KEYS = new Set(['content', 'new_string', 'old_string', 'newText', 'oldText', 'description', 'prompt']);
+const PAYLOAD_KEYS = new Set(['content', 'new_string', 'old_string', 'newText', 'oldText', 'description', 'prompt']);
 const SEARCH_TOOL = /^(Grep|Glob)$|^mcp__.*(search|tree|find|glob|grep)/i;
 const SEARCH_COMMAND = /(^|[\s;&|(`])(rg|ag|ack|fd|find|tree|du|rsync|tar|zip)(\s|$)|\bgrep\s[^|;&]*-[a-zA-Z]*[rR]|\bgit\s+(-C\s+\S+\s+)?grep\b|\bls\s[^|;&]*-[a-zA-Z]*R|--recursive|\b(os\.walk|rglob|glob|readdir|readdirSync|scandir|listdir|walk)\b/;
 const GLOB = /[*?[{]/;
@@ -18,15 +17,13 @@ const GLOB = /[*?[{]/;
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
 const under = (p, dir) => p === dir || p.startsWith(dir === '/' ? '/' : dir + '/');
 
-/** Every string in the tool input except text the tool writes or shows. */
-function strings(value, out = []) {
+function pathSources(value, out = []) {
   if (typeof value === 'string') out.push(value);
-  else if (Array.isArray(value)) value.forEach(v => strings(v, out));
-  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) if (!TEXT_KEYS.has(k)) strings(v, out);
+  else if (Array.isArray(value)) value.forEach(v => pathSources(v, out));
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) if (!PAYLOAD_KEYS.has(k)) pathSources(v, out);
   return out;
 }
 
-/** Path-like words, with ~ and $HOME expanded, plus the bare targets of cd, pushd and -C. */
 function words(text) {
   const home = os.homedir();
   const s = text.replace(/\$\{?HOME\}?/g, home);
@@ -37,7 +34,6 @@ function words(text) {
   return { paths: out, dirs };
 }
 
-/** The real path of p, resolving symlinks on the longest part that exists. */
 function real(p) {
   let head = p;
   const tail = [];
@@ -47,7 +43,6 @@ function real(p) {
   return p;
 }
 
-/** The areas a path reaches: personal, a compartment codename, or ALL compartments. */
 function areas(p, search, roots) {
   const k = key(p);
   for (const { vault, work } of roots) {
@@ -55,28 +50,28 @@ function areas(p, search, roots) {
       const name = k.slice(work.length + 1).split('/')[0];
       const fileInWork = k === work + '/' + name && fs.statSync(p, { throwIfNoEntry: false })?.isFile();
       if (fileInWork) return [PERSONAL];
-      return [GLOB.test(name) ? ALL : name];
+      return [GLOB.test(name) ? EVERY_COMPARTMENT : name];
     }
-    if (search && under(work, k)) return [PERSONAL, ALL];
+    if (search && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
     if (under(k, vault)) return [PERSONAL];
   }
   return [];
 }
 
-/** The areas one tool call reaches. */
 function touched(input, config) {
   const cwd = input.cwd || process.cwd();
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
-  const texts = strings(toolInput);
+  const texts = pathSources(toolInput);
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && SEARCH_COMMAND.test(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
 
   const found = texts.map(words);
-  const dirs = [cwd, ...found.flatMap(f => f.dirs).map(d => path.resolve(cwd, d))];
+  const targets = found.flatMap(f => f.dirs).map(d => path.resolve(cwd, d));
+  const dirs = [cwd, ...targets];
   const named = found.flatMap(f => f.paths);
-  const paths = [...found.flatMap(f => f.dirs).map(d => path.resolve(cwd, d))];
+  const paths = [...targets];
   for (const w of named) {
     if (path.isAbsolute(w)) paths.push(w);
     else for (const d of dirs) paths.push(path.resolve(d, w));
@@ -91,8 +86,7 @@ function touched(input, config) {
   return result;
 }
 
-/** The signed-in claude.ai email, checked once per session and cached while the account stays the same. */
-function account(session, log) {
+function cachedSignedInEmail(session, log) {
   const conf = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
   let recorded = '';
   try { recorded = JSON.parse(fs.readFileSync(conf, 'utf8')).oauthAccount?.emailAddress || ''; } catch {}
@@ -142,7 +136,7 @@ function main() {
   if (!reached.size) return;
 
   const log = {};
-  const mine = roles(account(input.session_id, log), config);
+  const mine = roles(cachedSignedInEmail(input.session_id, log), config);
   const label = [...mine].join('+') || 'unknown';
   const denied = [...reached].filter(([area]) => !mine.has(area));
   const verdict = denied.length ? 'deny' : 'allow';
@@ -150,7 +144,7 @@ function main() {
   try { fs.appendFileSync(path.join(path.dirname(configPath), 'vault-boundary.log'), line + '\n'); } catch {}
   if (!denied.length) return;
   const [area, where] = denied[0];
-  const what = area === ALL ? 'every compartment (a search rooted above Machine/Work/)' : area === PERSONAL ? 'the personal vault' : 'compartment ' + area;
+  const what = area === EVERY_COMPARTMENT ? 'every compartment (a search rooted above Machine/Work/)' : area === PERSONAL ? 'the personal vault' : 'compartment ' + area;
   refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.`);
 }
 
