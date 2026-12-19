@@ -48,6 +48,31 @@ The program prints a JSON object (`{"open_prs": 3}`), `key=value` lines, or one 
 
 A **journal connector** writes what happened into the daily notes' `## Activity` log instead of a number. Its `connector.json` has `"journal": "github"` in place of `properties`, and its program prints one JSON event per line: `{"at": "2026-11-18T14:30:00Z", "text": "Opened PR: Fix login (app#12)", "link": "https://github.com/..."}`. `lcars collect` runs it after the numbers and adds `- 14:30 [github] Opened PR: Fix login (app#12) [link](https://github.com/...)` to the note of the event's local day, once: a line already in the note (or, for an event with a link, one with the same time, tag and link) is skipped, so a rerun adds nothing. Events older than 31 days are skipped, at most 200 lines per connector are added per run, and outside text is made safe in Obsidian.
 
+## Keep accounts apart
+
+`Machine/Work/<codename>/` holds one compartment per Claude account, such as a work account, walled off from the rest of the vault. `hooks/vault-boundary.js` is a Claude Code `PreToolUse` hook that enforces it on every tool call:
+
+- A compartment's account may reach only that compartment.
+- The personal accounts may reach the vault outside `Machine/Work/*/`, and no compartment.
+- A search rooted at `Machine/Work/` or any folder above it is refused for every account.
+- Any other account, or a signed-out session, is refused anywhere in the vault.
+
+The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, `cd`, `pushd` and `git -C` targets, and symlinks, and compares paths without case. It skips text the tool writes (`content`, `new_string` and the like). It checks the account with `claude auth status` once per session, only when a call reaches the vault.
+
+Install it once per machine:
+
+```sh
+mkdir -p ~/.claude/hooks
+cp hooks/vault-boundary.js ~/.claude/hooks/
+cat > ~/.claude/hooks/vault-boundary.json <<'JSON'
+{"vault": "/Users/you/memory-alpha", "personal": ["you@example.com"], "compartments": {"harbor": ["you@work.example"]}}
+JSON
+```
+
+Then add `node "$HOME/.claude/hooks/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
+
+Limits: a script can still read what it opens itself (`node script.js` with no vault path on its command line), a hard link is not seen, and files that sync to another machine leave the hook behind.
+
 ## Make it yours without forking
 
 - **Rules:** put an `AGENTS.local.md` next to any `AGENTS.md`. Your file wins.

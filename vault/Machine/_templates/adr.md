@@ -15,6 +15,9 @@ date: YYYY-MM-DD
 deciders: []
 supersedes: []
 superseded_by: []
+source:
+filed_by:
+seen_by_jason: false
 ---
 # ADR-NNN: <decision in one line>
 

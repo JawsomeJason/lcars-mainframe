@@ -11,6 +11,7 @@ Every Markdown note in `Machine/` starts with YAML frontmatter using these prope
 - Leave a value blank (`verified:`) when it isn't known. Never guess a date.
 - Bump `updated` when you change the body. Bump `verified` (reference) or `last_tested` (runbook) only when you actually checked or ran it.
 - No secrets in any property.
+- Provenance: a note an agent files carries `source`, `filed_by` and `seen_by_jason: false`. Never set `seen_by_jason` to `true` yourself.
 
 ## Shared properties (every note)
 | Key | Type | Values |
@@ -27,6 +28,8 @@ Every Markdown note in `Machine/` starts with YAML frontmatter using these prope
 | `aliases` | list | Obsidian reserved. ADRs carry their number, e.g. `ADR-003`. |
 | `cssclasses` | list | Obsidian reserved. Only when a note needs special styling. |
 | `source` | text | Optional. Where the content came from (wikilink or URL). Not the author. |
+| `filed_by` | text | The bot, script or person that filed the note into the vault, for example `memory-alpha`. Set once, when the note is created. |
+| `seen_by_jason` | boolean | `false` when an agent files the note. Only Jason sets it to `true`, once he has read it. |
 
 ## Status values per type
 | Type | Allowed `status` | Extra keys |
@@ -45,3 +48,5 @@ One per type in this folder: `overview.md`, `adr.md`, `runbook.md`, `reference.m
 
 ## Finding notes
 - From a script: parse the block between the first two `---` lines with `yaml.safe_load`.
+
+> **Owner overrides:** if an `AGENTS.local.md` sits beside this file, read it next. Where the two disagree, `AGENTS.local.md` wins.
