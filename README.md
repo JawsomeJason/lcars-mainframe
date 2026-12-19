@@ -48,6 +48,32 @@ The program prints a JSON object (`{"open_prs": 3}`), `key=value` lines, or one 
 
 A **journal connector** writes what happened into the daily notes' `## Activity` log instead of a number. Its `connector.json` has `"journal": "github"` in place of `properties`, and its program prints one JSON event per line: `{"at": "2026-11-18T14:30:00Z", "text": "Opened PR: Fix login (app#12)", "link": "https://github.com/..."}`. `lcars collect` runs it after the numbers and adds `- 14:30 [github] Opened PR: Fix login (app#12) [link](https://github.com/...)` to the note of the event's local day, once: a line already in the note (or, for an event with a link, one with the same time, tag and link) is skipped, so a rerun adds nothing. Events older than 31 days are skipped, at most 200 lines per connector are added per run, and outside text is made safe in Obsidian.
 
+## Keep accounts apart
+
+`Machine/Work/<codename>/` holds one compartment per Claude account, such as a work account, walled off from the rest of the vault. `hooks/vault-boundary.js` is a Claude Code `PreToolUse` hook that enforces it on every tool call:
+
+- A compartment's account may reach only that compartment.
+- The personal accounts may reach the vault outside `Machine/Work/*/`, and no compartment.
+- A search rooted at `Machine/Work/` or any folder above it is refused for every account.
+- Any other account, or a signed-out session, is refused anywhere in the vault.
+- No session may touch the hook's own folder or its per-session cache, so a session cannot rewrite its config or forge its account.
+
+The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, chained `cd`, `pushd` and `git -C` targets, quoted and escaped spaces, shell globs and symlinks, and compares paths without case. It skips text the tool writes, such as `content`, `new_string` and `new_source`. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
+
+Install it once per machine, from a terminal, since the hook refuses any session that edits its folder:
+
+```sh
+mkdir -m 700 -p ~/.claude/hooks/vault-boundary
+cp hooks/vault-boundary.js ~/.claude/hooks/vault-boundary/
+cat > ~/.claude/hooks/vault-boundary/config.json <<'JSON'
+{"vault": "/Users/you/memory-alpha", "personal": ["you@example.com"], "compartments": {"romulus": ["you@work.example"]}}
+JSON
+```
+
+Then add `node "$HOME/.claude/hooks/vault-boundary/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary/config.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
+
+The hook has four limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. A search rooted at `/` is not refused, so that code which splits on a slash is not mistaken for one. The hook does not see a hard link. Files that sync to another machine are outside its reach.
+
 ## Make it yours without forking
 
 - **Rules:** put an `AGENTS.local.md` next to any `AGENTS.md`. Your file wins.
