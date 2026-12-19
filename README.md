@@ -56,22 +56,23 @@ A **journal connector** writes what happened into the daily notes' `## Activity`
 - The personal accounts may reach the vault outside `Machine/Work/*/`, and no compartment.
 - A search rooted at `Machine/Work/` or any folder above it is refused for every account.
 - Any other account, or a signed-out session, is refused anywhere in the vault.
+- No session may touch the hook's own folder or its per-session cache, so a session cannot rewrite its config or forge its account.
 
-The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, `cd`, `pushd` and `git -C` targets, and symlinks, and compares paths without case. It skips text the tool writes, such as `content` and `new_string`. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
+The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, chained `cd`, `pushd` and `git -C` targets, quoted and escaped spaces, shell globs and symlinks, and compares paths without case. It skips text the tool writes, such as `content`, `new_string` and `new_source`. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
 
-Install it once per machine:
+Install it once per machine, from a terminal, since the hook refuses any session that edits its folder:
 
 ```sh
-mkdir -p ~/.claude/hooks
-cp hooks/vault-boundary.js ~/.claude/hooks/
-cat > ~/.claude/hooks/vault-boundary.json <<'JSON'
+mkdir -m 700 -p ~/.claude/hooks/vault-boundary
+cp hooks/vault-boundary.js ~/.claude/hooks/vault-boundary/
+cat > ~/.claude/hooks/vault-boundary/config.json <<'JSON'
 {"vault": "/Users/you/memory-alpha", "personal": ["you@example.com"], "compartments": {"harbor": ["you@work.example"]}}
 JSON
 ```
 
-Then add `node "$HOME/.claude/hooks/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
+Then add `node "$HOME/.claude/hooks/vault-boundary/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary/config.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
 
-The hook has three limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. The hook does not see a hard link. Files that sync to another machine are outside its reach.
+The hook has four limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. A search rooted at `/` is not refused, so that code which splits on a slash is not mistaken for one. The hook does not see a hard link. Files that sync to another machine are outside its reach.
 
 ## Make it yours without forking
 

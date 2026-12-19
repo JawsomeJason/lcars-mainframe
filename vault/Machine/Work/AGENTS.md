@@ -9,6 +9,6 @@ Each folder here is a compartment, `Machine/Work/<codename>/`, that holds the no
 - Codenames are neutral words with no order, such as `harbor` or `lantern`. Never name an employer or a client in a codename, a note title or this file.
 - Notes inside a compartment use the schema in `Machine/_templates/AGENTS.md`.
 
-The map from codename to account lives outside the vault, in the `vault-boundary.json` beside the hook. The `vault-boundary` hook in lcars-mainframe enforces these rules on every tool call. Files that sync to other machines are not covered there.
+The map from codename to account lives outside the vault, in the `config.json` beside the hook. The `vault-boundary` hook in lcars-mainframe enforces these rules on every tool call. Files that sync to other machines are not covered there.
 
 > **Owner overrides:** if an `AGENTS.local.md` sits beside this file, read it next. Where the two disagree, `AGENTS.local.md` wins.

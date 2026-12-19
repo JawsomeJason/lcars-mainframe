@@ -11,7 +11,7 @@ const ACCOUNTS = { personal: 'me@example.com', harbor: 'harbor@example.org', lan
 
 function rig() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vb-')));
-  const vault = path.join(root, 'vault');
+  const vault = path.join(root, 'my vault');
   for (const dir of ['00 Human', 'Machine/Outputs', 'Machine/Work/harbor', 'Machine/Work/lantern', 'Machine/Work/orchid']) {
     fs.mkdirSync(path.join(vault, dir), { recursive: true });
   }
@@ -19,10 +19,10 @@ function rig() {
     fs.writeFileSync(path.join(vault, file), 'x\n');
   }
   fs.symlinkSync(path.join(vault, 'Machine/Work/lantern'), path.join(root, 'shortcut'));
-  const config = path.join(root, 'hooks', 'vault-boundary.json');
-  fs.mkdirSync(path.dirname(config));
+  const config = path.join(root, 'hooks', 'vault-boundary', 'config.json');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
   fs.writeFileSync(config, JSON.stringify({
-    vault, personal: [ACCOUNTS.personal],
+    vault, personal: [ACCOUNTS.personal.toUpperCase()],
     compartments: { harbor: [ACCOUNTS.harbor], lantern: [ACCOUNTS.lantern] },
   }));
   const bin = path.join(root, 'bin');
@@ -99,15 +99,17 @@ test('bypasses: symlink, case, relative, cd, git -C, interpreter, mcp input', ()
     ['case', { tool_name: 'Read', tool_input: { file_path: path.join(r.vault, 'MACHINE/work/Lantern/note.md') } }],
     ['relative', { tool_name: 'Bash', tool_input: { command: 'cat Machine/Work/lantern/note.md' } }],
     ['cd', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'cd shortcut && cat note.md' } }],
-    ['git -C', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'git -C vault/Machine/Work/lantern log' } }],
+    ['git -C', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'git -C "my vault/Machine/Work/lantern" log' } }],
+    ['cd ~', { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: 'cd ~/../"my vault"/Machine/Work && cat lantern/note.md' } }],
+    ['chained cd', { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: `cd "${path.join(r.vault, 'Machine/Work')}" && cd lantern && cat note.md` } }],
     ['interpreter', { cwd: r.root, tool_name: 'Bash', tool_input: { command: `python3 -c "print(open('${lantern}/note.md').read())"` } }],
-    ['home', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'cat $HOME/../vault/Machine/Work/lantern/note.md' } }],
+    ['home', { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'cat "$HOME/../my vault/Machine/Work/lantern/note.md"' } }],
     ['mcp', { tool_name: 'mcp__filesystem__read_multiple_files', tool_input: { paths: ['/tmp/a', path.join(lantern, 'note.md')] } }],
   ];
-  const cwdInPersonalArea = new Set(['relative']);
+  const shellPassesPersonalArea = new Set(['relative', 'cd ~', 'chained cd']);
   for (const [name, input] of cases) {
     assert.equal(run(r, 'harbor', input).allowed, false, 'harbor ' + name);
-    assert.equal(run(r, 'lantern', input).allowed, !cwdInPersonalArea.has(name), 'lantern ' + name);
+    assert.equal(run(r, 'lantern', input).allowed, !shellPassesPersonalArea.has(name), 'lantern ' + name);
   }
 });
 
@@ -116,7 +118,9 @@ test('a search rooted above the compartments is refused for every account', () =
   const searches = [
     { tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(r.vault, 'Machine') } },
     { tool_name: 'Glob', tool_input: { pattern: '**/*.md' } },
-    { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'rg secret vault' } },
+    { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'rg secret "my vault"' } },
+    { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'cat my\\ vault/Machine/Wor?/lantern/note.md' } },
+    { tool_name: 'Bash', tool_input: { command: 'cat Machine/*/lantern/note.md' } },
     { cwd: r.root, tool_name: 'Bash', tool_input: { command: 'grep -rn x .' } },
     { tool_name: 'Bash', tool_input: { command: 'find . -name "*.md"' } },
     { tool_name: 'mcp__filesystem__search_files', tool_input: { path: r.vault, pattern: 'note' } },
@@ -151,7 +155,7 @@ test('the account is checked once per session and cached allows are logged', () 
   const second = run(r, 'personal', input, 'same');
   assert.equal(second.allowed, true);
   assert.equal(second.called, 1);
-  const log = fs.readFileSync(path.join(r.root, 'hooks', 'vault-boundary.log'), 'utf8');
+  const log = fs.readFileSync(path.join(r.root, 'hooks', 'vault-boundary', 'vault-boundary.log'), 'utf8');
   assert.match(log, /same personal allow personal checked/);
   assert.match(log, /same personal allow personal cached/);
   assert.doesNotMatch(log, /@/);
@@ -168,4 +172,30 @@ test('a signed-out session is refused in the vault', () => {
     env: { PATH: r.bin + ':/usr/bin:/bin', HOME: home, TMPDIR: r.root, FAKE_AUTH: path.join(home, 'auth.json'), FAKE_CALLS: path.join(home, 'calls') },
   });
   assert.equal(res.status, 2);
+});
+
+test('the Work folder takes new notes from the personal account', () => {
+  const r = rig();
+  assert.equal(run(r, 'personal', write(path.join(r.vault, 'Machine/Work/README.md'))).allowed, true);
+});
+
+test('no session may touch the boundary config or its cache', () => {
+  const r = rig();
+  const cache = path.join(r.root, 'vault-boundary-' + process.getuid(), 'any');
+  for (const file of [r.config, cache]) {
+    assert.equal(run(r, 'personal', write(file)).allowed, false, file);
+    assert.equal(run(r, 'personal', { cwd: r.root, tool_name: 'Bash', tool_input: { command: `echo x > "${file}"` } }).allowed, false, file);
+  }
+});
+
+test('notebook cell text is not read as a path', () => {
+  const r = rig();
+  const input = { tool_name: 'NotebookEdit', tool_input: { notebook_path: path.join(r.vault, '00 Human/n.ipynb'), new_source: path.join(r.vault, 'Machine/Work/harbor') } };
+  assert.equal(run(r, 'personal', input).allowed, true);
+});
+
+test('a script that splits on a slash and mentions glob is not a search of the disk', () => {
+  const r = rig();
+  const input = { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: "python3 - <<'EOF'\nparts = p.split('/')\nuse glob here\nEOF" } };
+  assert.equal(run(r, 'harbor', input).allowed, true);
 });
