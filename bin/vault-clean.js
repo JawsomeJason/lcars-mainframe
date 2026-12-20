@@ -13,11 +13,13 @@ Cleans a job's names out of a personal vault. Runs these steps in order and stop
 2. connectors: moves each --move folder from local/connectors into --stage.
 3. notes: replaces every deny entry and its variants with the codename in each file and file name outside .git,
    Syncthing version and conflict files included.
-4. git: commits the cleaned tree, rewrites history with git filter-repo so no object holds an entry, re-adds
-   origin, expires reflogs and runs gc. It runs headroom first when headroom is installed.
+4. git: makes a local branch for each remote-only branch, commits the cleaned tree, rewrites every branch with
+   git filter-repo so no object holds an entry, re-adds origin, expires reflogs and runs gc. It reports a
+   headroom refusal and goes on.
 5. copies: counts Syncthing version and conflict files left in the vault.
 6. proof: runs lesson-scan over the vault and searches every git object and ref name.
 With no --deny it reads ~/.config/jobs/forbidden-names; --codename defaults to romulus.
+A rerun skips a backup and connectors already done, so after a failure run the same command again.
 Prints counts and paths, never an entry. Exit 0: proof found nothing. 1: a step failed. 2: usage error.`;
 
 function usage(message) {
@@ -44,7 +46,10 @@ function fail(step, message) {
 }
 function run(step, cmd, args, options = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...options });
-  if (r.status !== 0) fail(step, `${cmd} ${cmd === 'git' ? args[2] : args[0] || ''} exited ${r.status ?? r.error?.code}.`);
+  if (r.status !== 0) {
+    const reason = clean(`${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').pop() || '');
+    fail(step, `${cmd} ${cmd === 'git' ? args[2] : args[0] || ''} exited ${r.status ?? r.error?.code}${reason ? ': ' + reason : '.'}`);
+  }
   return r.stdout;
 }
 
@@ -92,23 +97,27 @@ const stamp = new Date().toISOString().slice(0, 10);
 fs.mkdirSync(backup, { recursive: true, mode: 0o700 });
 fs.chmodSync(backup, 0o700);
 const tarball = path.join(backup, `${path.basename(vault)}-${stamp}.tar.gz`);
-if (fs.existsSync(tarball)) fail('backup', `${tarball} already exists; keep it and pass another --backup folder.`);
-run('backup', 'tar', ['-czf', tarball, '-C', path.dirname(vault), path.basename(vault)]);
-fs.chmodSync(tarball, 0o600);
-const entries = run('backup', 'tar', ['-tzf', tarball]).split('\n').filter(Boolean).length;
-say(`1 backup: ${entries} entries in ${tarball}`);
+if (fs.existsSync(tarball)) {
+  say(`1 backup: kept the existing ${tarball}`);
+} else {
+  run('backup', 'tar', ['-czf', tarball, '-C', path.dirname(vault), path.basename(vault)]);
+  fs.chmodSync(tarball, 0o600);
+  const entries = run('backup', 'tar', ['-tzf', tarball]).split('\n').filter(Boolean).length;
+  say(`1 backup: ${entries} entries in ${tarball}`);
+}
 
 const connectors = path.join(vault, 'local', 'connectors');
-const missing = opts.move.filter((c) => !/^[a-z0-9-]+$/.test(c) || !fs.existsSync(path.join(connectors, c)));
-if (missing.length) fail('connectors', `not found in local/connectors: ${missing.join(', ')}`);
+const moved = opts.move.filter((c) => !fs.existsSync(path.join(connectors, c)) && fs.existsSync(path.join(stage, c)));
+const missing = opts.move.filter((c) => !/^[a-z0-9-]+$/.test(c) || (!moved.includes(c) && !fs.existsSync(path.join(connectors, c))));
+if (missing.length) fail('connectors', `not found in local/connectors or ${stage}: ${missing.join(', ')}`);
 fs.mkdirSync(stage, { recursive: true, mode: 0o700 });
 fs.chmodSync(stage, 0o700);
-for (const c of opts.move) {
+for (const c of opts.move.filter((c) => !moved.includes(c))) {
   if (fs.existsSync(path.join(stage, c))) fail('connectors', `${path.join(stage, c)} already exists.`);
   fs.cpSync(path.join(connectors, c), path.join(stage, c), { recursive: true, preserveTimestamps: true });
   fs.rmSync(path.join(connectors, c), { recursive: true });
 }
-say(`2 connectors: ${opts.move.length} moved to ${stage}`);
+say(`2 connectors: ${opts.move.length - moved.length} moved to ${stage}, ${moved.length} already there`);
 
 const isCopy = (rel) => rel.startsWith('.stversions/') || rel.includes('.sync-conflict-');
 const area = (rel) => (isCopy(rel) ? (rel.startsWith('.stversions/') ? '.stversions' : 'conflict files') : rel.split('/').slice(0, rel.startsWith('Machine/') || rel.startsWith('local/') ? 2 : 1).join('/'));
@@ -145,12 +154,16 @@ const blocks = git('worktree', 'list', '--porcelain').trim().split('\n\n').slice
 if (blocks.some((b) => /^detached$/m.test(b))) fail('git', 'a linked worktree has a detached HEAD; check out a branch in it or remove it first.');
 const worktrees = blocks.map((b) => b.match(/^worktree (.+)$/m)[1])
   .map((wt) => ({ wt, dirty: !!spawnSync('git', ['-C', wt, 'status', '--porcelain'], { encoding: 'utf8' }).stdout.trim() }));
+const remoteOnly = git('for-each-ref', '--format=%(refname:lstrip=3)%00%(refname)', 'refs/remotes').split('\n').filter(Boolean)
+  .map((l) => l.split('\0')).filter(([b]) => b !== 'HEAD' && spawnSync('git', ['-C', vault, 'rev-parse', '-q', '--verify', `refs/heads/${b}`]).status !== 0);
+for (const [b, ref] of remoteOnly) git('branch', '-q', '--no-track', b, ref);
 for (const branch of git('for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').filter(hasName)) git('branch', '-m', branch, clean(branch));
 git('add', '-A', '--', '.', ':(exclude).stversions', ':(exclude,glob)**/*.sync-conflict-*');
 if (spawnSync('git', ['-C', vault, 'diff', '--cached', '--quiet']).status === 1) {
   git('commit', '-q', '-m', 'Clean the vault before a history rewrite');
 }
-if (spawnSync('which', ['headroom']).status === 0) run('git', 'headroom', []);
+const headroom = spawnSync('headroom', [], { encoding: 'utf8' });
+if (!headroom.error && headroom.status !== 0) say(`  headroom refused (${headroom.stdout.trim().split('\n').pop()}); the rewrite goes on`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-clean-'));
 try {
   fs.writeFileSync(path.join(tmp, 'replace'), deny.map((t) => `regex:(?i)${variantPattern(t)}==>${opts.codename}\n`).join(''), { mode: 0o600 });
@@ -172,7 +185,8 @@ for (const { wt, dirty } of worktrees) run('git', 'git', ['-C', wt, 'reset', '-q
 git('reflog', 'expire', '--expire=now', '--all');
 git('gc', '-q', '--prune=now');
 fs.rmSync(path.join(vault, '.git', 'filter-repo'), { recursive: true, force: true });
-say(`4 git: history rewritten, ${git('rev-list', '--all', '--count').trim()} commits kept${origin ? '; origin still holds the old history until you force-push' : ''}`);
+say(`4 git: history rewritten, ${git('rev-list', '--all', '--count').trim()} commits on ${git('for-each-ref', 'refs/heads').trim().split('\n').length} branches${origin ? '; origin still holds the old history until you force-push every branch' : ''}`);
+if (remoteOnly.length) say(`  ${remoteOnly.length} remote-only branch kept as a local branch, so the force-push carries it`);
 for (const { wt } of worktrees.filter((w) => w.dirty)) say(`  linked worktree kept its uncommitted files, which may still hold an entry: ${wt}`);
 
 const copies = [...walk(vault)].filter(({ rel, entry }) => entry.isFile() && isCopy(rel)).length;

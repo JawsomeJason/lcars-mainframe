@@ -86,11 +86,26 @@ The script stops at the first failure and prints counts, never a name. It runs t
 1. Writes a tar of the vault, `.git` included, into `--backup`.
 2. Moves each `--move` connector into `--stage`.
 3. Replaces each name in `~/.config/jobs/forbidden-names` with the codename, in every file and file name outside `.git`.
-4. Commits the result, rewrites the vault's git history with `git filter-repo`, and runs `git gc`.
+4. Makes a local branch for each branch that exists only on the remote, commits the result, rewrites the history of every branch with `git filter-repo`, and runs `git gc`. When `headroom` refuses, the script prints the reason and goes on.
 5. Counts Syncthing version and conflict files.
 6. Runs `lesson-scan` over the vault and searches every git object. It exits 0 only when nothing is found.
 
-Afterwards, move the staged connectors into the compartment's `connectors` folder. Force-push the vault's branches, and empty `.stversions` in the vault folder on every other device.
+If a step fails, run the same command again. A rerun keeps an existing backup and skips connectors that are already staged.
+
+Afterwards, move the staged connectors into the compartment's `connectors` folder, and empty `.stversions` in the vault folder on every other device. Then replace the history on GitHub. A force-push leaves the old commits reachable through the `refs/pull` refs of every pull request. Only GitHub support can purge those refs, so delete the repo, create it again empty, and push every branch:
+
+```sh
+gh auth refresh -h github.com -s delete_repo
+gh repo delete JawsomeJason/memory-alpha --yes
+gh repo create JawsomeJason/memory-alpha --private
+git -C ~/Sync/memory-alpha push --force --all origin
+```
+
+Check that no commit on any branch holds a name. The command prints a count, which must be 0:
+
+```sh
+cd ~/Sync/memory-alpha && zsh -c 'deny() { grep -v -e "^$" -e "^#$" -e "^# " ~/.config/jobs/forbidden-names; }; echo $(( $(git grep -i -F -l -f <(deny) $(git rev-list --all) | wc -l) + $(git log --all --format="%an %ae %cn %ce %B" | grep -c -i -F -f <(deny)) ))'
+```
 
 ## Move a lesson up
 

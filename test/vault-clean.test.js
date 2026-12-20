@@ -33,6 +33,13 @@ function fixture() {
   git('commit', '-q', '-m', 'Zorblax sprint notes');
   git('remote', 'add', 'origin', 'git@example.com:me/vault.git');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('checkout', '-q', '-b', 'pr-1');
+  put('local/connectors/loan/notes.md', 'built at Zorblax\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add a loan connector');
+  git('update-ref', 'refs/remotes/origin/pr-1', 'HEAD');
+  git('checkout', '-q', 'main');
+  git('branch', '-q', '-D', 'pr-1');
   git('worktree', 'add', '-q', path.join(root, 'wt'), '-b', 'side');
   fs.writeFileSync(path.join(root, 'wt', 'draft.md'), 'work in progress\n');
   put('.stversions/00 Human/Daily/2026-12-01~20261201-120000.md', 'old Zorblax copy\n');
@@ -40,7 +47,10 @@ function fixture() {
   const deny = path.join(root, 'forbidden-names');
   fs.writeFileSync(deny, 'Zorblax\n');
   const args = ['--vault', vault, '--deny', deny, '--backup', path.join(root, 'backup'), '--stage', path.join(root, 'stage'), '--move', 'jira'];
-  const run = (extra = args) => spawnSync(process.execPath, [BIN, ...extra], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'headroom'), '#!/bin/sh\necho "no: memory pressure level 2"\nexit 1\n', { mode: 0o755 });
+  const run = (extra = args) => spawnSync(process.execPath, [BIN, ...extra], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } });
   return { root, vault, args, run, git };
 }
 
@@ -80,6 +90,20 @@ test('vault-clean backs up, stages connectors, cleans notes and history, and pro
   assert.doesNotMatch(f.git('ls-files').stdout, /stversions|sync-conflict/);
 });
 
+test('vault-clean rewrites remote-only branches too, goes on when headroom refuses, and a second run passes', { skip: !hasFilterRepo && 'git filter-repo is not installed' }, () => {
+  const f = fixture();
+  const r = f.run();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /headroom refused/);
+  assert.match(r.stdout, /1 remote-only branch kept as a local branch/);
+  assert.match(f.git('show', 'pr-1:local/connectors/loan/notes.md').stdout, /built at romulus/);
+  assert.doesNotMatch(f.git('log', '--all', '-p').stdout, /zorblax/i);
+  const again = f.run();
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /kept the existing/);
+  assert.match(again.stdout, /PASS: 0 found\./);
+});
+
 test('vault-clean stops before touching anything while a folder sits in Machine/Work', () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.vault, 'Machine/Work/proto'));
@@ -99,6 +123,15 @@ test('vault-clean refuses a deny entry with no letter or digit, and a rename ont
   assert.equal(r.status, 1);
   assert.match(r.stderr, /would replace an existing Machine\/\.archive\/romulus-plan\.md/);
   assert.equal(fs.readFileSync(path.join(g.vault, 'Machine/.archive/romulus-plan.md'), 'utf8'), 'mine\n');
+});
+
+test('a failing command shows its own error, with each name replaced by the codename', () => {
+  const f = fixture();
+  fs.writeFileSync(path.join(f.vault, '.git/hooks/pre-commit'), '#!/bin/sh\necho "Zorblax policy blocks this commit" >&2\nexit 1\n', { mode: 0o755 });
+  const r = f.run();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /git commit exited 1: romulus policy blocks this commit/);
+  assert.doesNotMatch(r.stdout + r.stderr, /zorblax/i);
 });
 
 test('vault-clean refuses a backup folder inside a synced folder', () => {
