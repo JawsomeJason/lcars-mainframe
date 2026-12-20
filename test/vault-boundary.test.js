@@ -234,3 +234,43 @@ test('the personal vault and the other compartments keep working beside an outsi
   assert.equal(run(r, 'romulus', write(path.join(r.vault, '00 Human/new.md'))).allowed, false);
   assert.equal(run(r, 'lantern', write(path.join(r.vault, 'Machine/Work/lantern/new.md'))).allowed, true);
 });
+
+test('a program that can walk a folder is a search of the folders it is given', () => {
+  const r = outsideRig();
+  const walks = [
+    { cwd: r.root, command: `node walk.js "${r.vault}"` },
+    { cwd: r.vault, command: 'python3 tool.py .' },
+    { cwd: r.vault, command: 'node walk.js' },
+    { cwd: r.root, command: `./walk.sh "${r.vault}"` },
+    { cwd: r.root, command: `cp -R "${r.vault}" /tmp/copy` },
+    { cwd: r.root, command: `ditto "${r.vault}" /tmp/copy` },
+    { cwd: r.root, command: `/usr/bin/python3 -c "copy('${r.vault}')"` },
+    { cwd: r.root, command: `cp -p -R "${r.vault}" /tmp/copy` },
+    { cwd: '/tmp', command: `node walk.js ${path.join(r.root, 'Sync')}` },
+  ];
+  for (const { cwd, command } of walks) {
+    assert.equal(run(r, 'personal', { cwd, tool_name: 'Bash', tool_input: { command } }).allowed, false, command);
+  }
+  const inside = { cwd: r.root, tool_name: 'Bash', tool_input: { command: `node walk.js "${path.join(r.vault, '00 Human')}"` } };
+  assert.equal(run(r, 'personal', inside).allowed, true);
+  const copyOne = { cwd: r.root, tool_name: 'Bash', tool_input: { command: `cp "${path.join(r.vault, '00 Human/idea.md')}" /tmp/idea.md` } };
+  assert.equal(run(r, 'personal', copyOne).allowed, true);
+});
+
+test('a whole-vault read reaches no compartment once every compartment has its own path', () => {
+  const r = outsideRig();
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  const lantern = path.join(r.root, 'Sync', 'lantern');
+  fs.mkdirSync(lantern, { recursive: true });
+  config.compartments.lantern = { path: lantern, accounts: [ACCOUNTS.lantern] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  for (const wholeVault of [
+    { cwd: r.vault, tool_name: 'Bash', tool_input: { command: `rg secret "${r.vault}"` } },
+    { tool_name: 'Grep', tool_input: { pattern: 'secret', path: r.vault } },
+  ]) {
+    assert.equal(run(r, 'personal', wholeVault).allowed, true, JSON.stringify(wholeVault.tool_input));
+    assert.equal(run(r, 'romulus', wholeVault).allowed, false);
+  }
+  assert.equal(run(r, 'personal', { tool_name: 'Bash', tool_input: { command: `find ${path.join(r.root, 'Sync')} -name x` } }).allowed, false);
+  assert.equal(run(r, 'personal', { cwd: r.root, tool_name: 'Bash', tool_input: { command: `node walk.js "${path.join(r.root, 'Sync')}"` } }).allowed, false);
+});

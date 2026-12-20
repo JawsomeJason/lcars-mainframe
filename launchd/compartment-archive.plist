@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>lcars.compartment-archive.@CODENAME@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec "$1" "$2" "$HOME/Sync/$2" "$HOME/Library/CloudStorage/Dropbox/Backups/compartments" 8</string>
+    <string>compartment-archive</string>
+    <string>@REPO@/bin/compartment-archive.sh</string>
+    <string>@CODENAME@</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/lcars.compartment-archive.@CODENAME@.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/lcars.compartment-archive.@CODENAME@.log</string>
+</dict>
+</plist>
