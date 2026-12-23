@@ -107,6 +107,15 @@ test('output formats: JSON object, key=value lines, bare number for one property
   assert.deepEqual(parseOutput('[1]', ['a']), {});
 });
 
+test('a key with nothing after the = is unknown, not 0', async () => {
+  const vault = tree({
+    '00 Human/80 Templates/Daily.md': TEMPLATE,
+    ...prefixed('local/connectors/both/', connector(['alpha_total', 'beta_count'], 'console.log("alpha_total= \\nbeta_count=0")')),
+  });
+  const { readings } = await run(vault, path.join(vault, 'none'), { dryRun: true });
+  assert.deepEqual(readings.map(r => [r.property, r.value]), [['beta_count', 0], ['alpha_total', 'unknown']]);
+});
+
 test('a non-number value is unknown with the reason', async () => {
   const vault = tree({
     '00 Human/80 Templates/Daily.md': TEMPLATE,
