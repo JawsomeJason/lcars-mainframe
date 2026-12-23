@@ -18,6 +18,7 @@ const WALKER_COMMAND = /(^|[\s;&|(`])((\S*\/)?(node|python\d*(\.\d+)?|ruby|perl|
 const GLOB =/[*?[{]/;
 const HEREDOC = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\n|$)/g;
 const REDIRECT = /\d*&?[<>]+&?\s*[^\s|;&]+/g;
+const OPENING_HEREDOC_WRITES = /(cat[ \t]*>>?[ \t]*[\w.\/~-]+[ \t]*<<[ \t]*(['"])(\w+)\2\n)(?:[^\n]*\n)*?\3(?:\n|$)/gy;
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -92,7 +93,7 @@ function touched(input, config, configPath) {
   const cwd = input.cwd || process.cwd();
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
-  const texts = pathSources(toolInput);
+  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? t.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n') : t));
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && isSearch(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));

@@ -325,3 +325,47 @@ test('vault-search is refused for a job account, because the command names the v
   assert.equal(run(r, 'personal', ask).allowed, true);
   assert.equal(run(r, 'romulus', ask).allowed, false);
 });
+
+test('a quoted heredoc that opens a command and that cat writes to a file is not read as a command', () => {
+  const r = rig();
+  const outside = path.join(r.root, 'home-personal', 'Sync', 'romulus');
+  fs.mkdirSync(outside, { recursive: true });
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  config.compartments.romulus = { path: outside, accounts: [ACCOUNTS.romulus] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  const allowed = (command, cwd = '/tmp') => run(r, 'personal', { cwd, tool_name: 'Bash', tool_input: { command } }).allowed;
+  const script = '#!/bin/bash\ncd ~\nnode x.js\n';
+  for (const command of [
+    `cat > /tmp/d.sh <<'EOF'\n${script}EOF`,
+    `cat > /tmp/a.sh <<'EOF'\n${script}EOF\ncat >> /tmp/b.sh <<"END"\n${script}END\nchmod +x /tmp/a.sh`,
+  ]) assert.equal(allowed(command), true, command);
+  for (const command of [
+    'rg secret ~',
+    'cd ~ && node x.js',
+    `cat <<'EOF' | sh\n${script}EOF`,
+    `cat > /tmp/d.sh <<'EOF' | sh\n${script}EOF`,
+    `bash <<'EOF'\n${script}EOF`,
+    'cat > /tmp/d.sh <<EOF\n$(rg secret ~)\nEOF',
+    "cat > /tmp/d.sh <<'EOF'\nx\nEOF\nrg secret ~",
+    "cat > ~/Sync/romulus/d.sh <<'EOF'\nx\nEOF",
+    "cat > x <<'EOF'\nx\nEOF\nrg secret ~\nEOF",
+    "cat <<EOF\ncat > x <<'B'\n$(rg secret ~)\nB\nEOF",
+    "bash <<'A'\ncat > x <<'B'\nA\nrg secret ~\nB",
+    "echo '\ncat > x <<\"B\"\n'\nrg secret ~\nB",
+    "cat > \"x <<'B'\n\"\nrg secret ~\nB",
+    "sh -s \\\ncat > x <<'E'\nrg secret ~\nE",
+    "sh -s a\u2028cat > x <<'E'\nrg secret ~\nE",
+    "cat > a <<'A'\nx\nA \ncat > b <<'B'\nA\nrg secret ~\nB",
+    "cat > a <<'A'\nx\n  A\ncat > b <<'B'\nA\nrg secret ~\nB",
+    "cat > a <<'A'\nx\nA\u2028\ncat > b <<'B'\nA\nrg secret ~\nB",
+    "{\ncat > /dev/stdout <<'E'\nrg secret ~\nE\n} | sh",
+    "exec > >(sh)\ncat >> /dev/stdout <<'E'\nrg secret ~\nE",
+    "cat() { sh; }\ncat > x <<'E'\nrg secret ~\nE",
+  ]) assert.equal(allowed(command), false, command);
+  for (const command of [
+    "cat > /tmp/x <<'E'\nx\nE\nrg secret\nE",
+    "cat > /tmp/a <<'E'\nx\nE\nrg secret\ncat > /tmp/b <<'E'\ny\nE",
+  ]) assert.equal(allowed(command, path.join(r.root, 'home-personal')), false, command);
+  const otherTool = { cwd: '/tmp', tool_name: 'mcp__files__search', tool_input: { query: "cat > x <<'E'\n'~'\nE" } };
+  assert.equal(run(r, 'personal', otherTool).allowed, false);
+});
