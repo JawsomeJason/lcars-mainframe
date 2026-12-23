@@ -60,19 +60,21 @@ function real(p) {
 function areas(p, search, roots, guarded, outside, inVault) {
   const k = key(p);
   if (guarded.some(g => under(k, g))) return [BOUNDARY];
-  for (const { name, dir } of outside) if (under(k, dir) || (search && k !== '/' && under(dir, k))) return [name];
+  for (const { name, dir } of outside) if (under(k, dir)) return [name];
+  const holds = dir => search && k !== '/' && under(dir, k);
+  const state = key(PERSONAL_STATE);
+  const held = outside.filter(({ dir }) => holds(dir)).map(({ name }) => name);
+  if (holds(state) || roots.some(({ vault }) => holds(vault))) held.push(PERSONAL);
   for (const { vault, work } of roots) {
     if (under(k, work) && k !== work) {
       const name = k.slice(work.length + 1).split('/')[0];
       if (k === work + '/' + name && /\.[a-z0-9]+$/.test(name)) return [PERSONAL];
-      return [GLOB.test(name) ? EVERY_COMPARTMENT : name];
+      return [...held, GLOB.test(name) ? EVERY_COMPARTMENT : name];
     }
-    if (search && inVault && k !== '/' && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
-    if (under(k, vault)) return [PERSONAL];
+    if (inVault && holds(work)) return [...held, PERSONAL, EVERY_COMPARTMENT];
+    if (under(k, vault)) return [...held, PERSONAL];
   }
-  const state = key(PERSONAL_STATE);
-  if (under(k, state) || (search && k !== '/' && under(state, k))) return [PERSONAL];
-  return [];
+  return under(k, state) ? [PERSONAL] : held;
 }
 
 function touched(input, config, configPath) {
