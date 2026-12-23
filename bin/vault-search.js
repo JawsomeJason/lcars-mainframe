@@ -44,7 +44,8 @@ function main() {
   if (o['asked-jason']) { logQuestion(state, { by: o.by, question, status: 'asked-jason' }); return 0; }
 
   const db = openIndex(state);
-  refresh(db, vault);
+  const { unreadable } = refresh(db, vault);
+  for (const rel of unreadable) process.stderr.write('warning: not searched, because it cannot be read: ' + rel + '\n');
   const answer = search(db, question, Number(o.limit));
   db.close();
   if (o.json) say(JSON.stringify(answer));

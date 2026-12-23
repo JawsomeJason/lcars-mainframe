@@ -99,6 +99,23 @@ test('what cannot be read is unknown, never 0, and a value already there is kept
   assert.match(r.read(), /vault_questions: 1\nvault_questions_found: 1\nvault_questions_asked_jason: unknown/);
 });
 
+test('an edit saved while the facts are gathered survives', () => {
+  const r = rig({ [DAILY]: blank(), 'Machine/Outputs/a.md': filed('Handover') });
+  r.run({ warn: () => { if (!r.read().includes('typed')) r.put(DAILY, r.read().replace('My own words.', 'My own words, typed late.')); } });
+  assert.match(r.read(), /typed late\.[\s\S]*Filed a note\./);
+});
+
+test('a timestamp in created counts, a note by Jason does not, and an old day still gets its lines', () => {
+  const r = rig({
+    [DAILY]: blank(),
+    'Machine/Outputs/a.md': filed('Handover').replace('created: ' + DAY, `created: ${DAY}T09:00`),
+    '00 Human/mine.md': `---\ncreated: ${DAY}\nauthor: "[[Jason]]"\n---\n`,
+  });
+  r.run({ now: new Date(2027, 5, 1) });
+  assert.match(r.read(), /vault_notes_filed: 1\n/);
+  assert.match(r.read(), /Filed a note\. \[\[Machine\/Outputs\/a\|Handover\]\]/);
+});
+
 test('a day before the question log began is unknown', () => {
   const r = rig({ [DAILY]: blank() });
   r.ask([new Date(2026, 11, 20, 0, 5), 'found']);

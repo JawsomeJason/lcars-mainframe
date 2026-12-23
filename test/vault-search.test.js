@@ -61,6 +61,31 @@ test('words say who wrote them: Jason, an agent, or a source', () => {
   assert.equal(ask('priced holodeck').results[0].words, 'agent');
 });
 
+test('only words with no other known origin are given to Jason', () => {
+  const words = (rel, text) => rig({ [rel]: text }).ask('quokka').results[0].words;
+  for (const source of ['youtube.com/watch?v=abc', '"[A talk](https://example.com/talk)"', '"A printed book"']) assert.equal(words('00 Human/n.md', note('source: ' + source, 'quokka')), 'source', source);
+  for (const author of ['Jason', '"[[Jason]]"']) assert.equal(words('00 Human/n.md', note('author: ' + author, 'quokka')), 'jason', author);
+  assert.equal(words('00 Human/10 Daily Notes/2026-12-01.md', '## Activity\n\n### Morning\n\n- 08:00 [homi] quokka'), 'agent');
+  assert.equal(words('00 Human/10 Daily Notes/2026-12-01.md', '```sh``` inline\n\n## Activity\n\n- 08:00 [homi] quokka'), 'agent');
+  assert.equal(words('00 Human/10 Daily Notes/2026-12-01.md', '## Activity\n\n- 08:00 [homi] x\n\n## After\n\nquokka'), 'jason');
+});
+
+test('text after empty front matter and a # inside a code block stay in the index', () => {
+  const { ask } = rig({ 'Machine/a.md': '---\n---\nwombat intro\n\n---\n\nrest', 'Machine/b.md': '## Setup\n\n```sh\n# numbat\n```' });
+  assert.equal(ask('wombat').status, 'found');
+  assert.equal(ask('numbat').results[0].heading, 'Setup');
+});
+
+test('a note that cannot be read is named, and the rest are still searched', () => {
+  const r = rig({ 'Machine/a.md': 'wombat', 'Machine/locked.md': 'wombat' });
+  fs.chmodSync(path.join(r.vault, 'Machine/locked.md'), 0);
+  const { stdout, stderr } = r.run('wombat');
+  assert.match(stdout, /^found: 1 note /);
+  assert.match(stderr, /cannot be read: Machine\/locked\.md/);
+  fs.chmodSync(path.join(r.vault, 'Machine/locked.md'), 0o600);
+  assert.equal(r.ask('wombat').hits, 2);
+});
+
 test('compartments, local, hidden folders, symlinks and conflict copies are never indexed', () => {
   const r = rig({
     'Machine/Work/AGENTS.md': 'tribble', 'Machine/Work/romulus/note.md': 'tribble', 'local/secret.md': 'tribble', '.trash/old.md': 'tribble',
@@ -111,7 +136,7 @@ test('two bots searching a new vault at once index each note once', async () => 
 
 test('punctuation and FTS operators in a question are only text', () => {
   const { ask } = rig({ 'Machine/a.md': 'NEAR the "shuttle" bay: C-3 AND café' });
-  for (const q of ['"shuttle', 'NEAR(shuttle)', 'shuttle* OR', 'c-3 cafe', "what's the shuttle's bay?"]) assert.equal(ask(q).status, 'found', q);
+  for (const q of ['"shuttle', 'NEAR(shuttle)', 'shuttle* OR', 'c-3 cafe', "what's the shuttle's bay?", "why can't the bay's shuttle"]) assert.equal(ask(q).status, 'found', q);
 });
 
 test('questions are logged with their hits, and counted against those that reached Jason', () => {
