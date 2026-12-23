@@ -70,9 +70,13 @@ cat > ~/.claude/hooks/vault-boundary/config.json <<'JSON'
 JSON
 ```
 
-Then add `node "$HOME/.claude/hooks/vault-boundary/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary/config.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
+Then add `node "$HOME/.claude/hooks/vault-boundary/vault-boundary.js" "$HOME/.claude/hooks/vault-boundary/config.json"` as a `PreToolUse` hook with matcher `*` in `~/.claude/settings.json`. The hook also keeps `~/.local/state/lcars`, where `vault-search` stores its index, for personal accounts. Decisions go to `vault-boundary.log` beside the config, with roles and codenames, never emails.
 
 The hook has four limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. A search rooted at `/` is not refused, so that code which splits on a slash is not mistaken for one. The hook does not see a hard link. Files that sync to another machine are outside its reach.
+
+## Ask the vault
+
+`vault-search` tells a bot what the vault already knows, and `daily-log` fills in yesterday's daily note. Neither uses an AI model. See [docs/vault-search.md](docs/vault-search.md).
 
 ## Make it yours without forking
 
