@@ -16,6 +16,8 @@ const SEARCH_TOOL = /^(Grep|Glob)$|^mcp__.*(search|tree|find|glob|grep)/i;
 const SEARCH_COMMAND = /(^|[\s;&|(`])(rg|ag|ack|fd|find|tree|du|rsync|tar|zip)(\s|$)|\bgrep\s[^|;&]*-[a-zA-Z]*[rR]|\bgit\s+(-C\s+\S+\s+)?grep\b|\bls\s[^|;&]*-[a-zA-Z]*R|--recursive|\b(os\.walk|rglob|glob|readdir|readdirSync|scandir|listdir|walk)\b/;
 const WALKER_COMMAND = /(^|[\s;&|(`])((\S*\/)?(node|python\d*(\.\d+)?|ruby|perl|php|deno|bun|tsx|npx|sh|bash|zsh|fish|osascript|ditto)(\s|$)|cp\s+(-\S*\s+)*-\S*[rRa]|scp\s+-\S*r|\S*\.(c?js|mjs|ts|py|rb|pl|sh)(\s|$))/;
 const GLOB =/[*?[{]/;
+const HEREDOC = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\n|$)/g;
+const REDIRECT = /\d*&?[<>]+&?\s*[^\s|;&]+/g;
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -48,6 +50,15 @@ function words(text, cwd, whole) {
   return { paths, dirs };
 }
 
+const isSearch = command => SEARCH_COMMAND.test(command) || WALKER_COMMAND.test(command);
+
+function searchesCwd(command, cwd) {
+  if (/(^|[\s;&|(])(cd|pushd)\s/.test(command)) return false;
+  const plain = command.replace(HEREDOC, '$1').replace(/'[^']*'|"[^"]*"/g, q => q.replace(/[|;&<>\n]/g, ' ')).replace(REDIRECT, '');
+  return plain.split(/&&|\|\||[;\n]/).map(step => step.split('|')[0])
+    .some(first => isSearch(first) && !words(first, cwd, false).paths.some(w => fs.existsSync(path.resolve(cwd, w))));
+}
+
 function real(p) {
   let head = p;
   const tail = [];
@@ -60,19 +71,21 @@ function real(p) {
 function areas(p, search, roots, guarded, outside, inVault) {
   const k = key(p);
   if (guarded.some(g => under(k, g))) return [BOUNDARY];
-  for (const { name, dir } of outside) if (under(k, dir) || (search && k !== '/' && under(dir, k))) return [name];
+  for (const { name, dir } of outside) if (under(k, dir)) return [name];
+  const holds = dir => search && k !== '/' && under(dir, k);
+  const state = key(PERSONAL_STATE);
+  const held = outside.filter(({ dir }) => holds(dir)).map(({ name }) => name);
+  if (holds(state) || roots.some(({ vault }) => holds(vault))) held.push(PERSONAL);
   for (const { vault, work } of roots) {
     if (under(k, work) && k !== work) {
       const name = k.slice(work.length + 1).split('/')[0];
       if (k === work + '/' + name && /\.[a-z0-9]+$/.test(name)) return [PERSONAL];
-      return [GLOB.test(name) ? EVERY_COMPARTMENT : name];
+      return [...held, GLOB.test(name) ? EVERY_COMPARTMENT : name];
     }
-    if (search && inVault && k !== '/' && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
-    if (under(k, vault)) return [PERSONAL];
+    if (inVault && holds(work)) return [...held, PERSONAL, EVERY_COMPARTMENT];
+    if (under(k, vault)) return [...held, PERSONAL];
   }
-  const state = key(PERSONAL_STATE);
-  if (under(k, state) || (search && k !== '/' && under(state, k))) return [PERSONAL];
-  return [];
+  return under(k, state) ? [PERSONAL] : held;
 }
 
 function touched(input, config, configPath) {
@@ -80,7 +93,7 @@ function touched(input, config, configPath) {
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
   const texts = pathSources(toolInput);
-  const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && [SEARCH_COMMAND, WALKER_COMMAND].some(re => re.test(texts.join('\n'))));
+  const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && isSearch(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
   const outside = Object.entries(config.compartments || {})
@@ -107,7 +120,7 @@ function touched(input, config, configPath) {
     if (firstGlob > 1) add(parts.slice(0, firstGlob).join('/'), true);
   };
   for (const p of paths) add(p, search);
-  if (tool === 'Bash' || pathless) add(cwd, search && pathless);
+  if (tool === 'Bash' || pathless) add(cwd, search && (pathless || texts.some(t => searchesCwd(t, cwd))));
   return result;
 }
 

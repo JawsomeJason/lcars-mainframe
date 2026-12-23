@@ -228,6 +228,32 @@ test('a search rooted above an outside compartment is refused', () => {
   assert.equal(run(r, 'personal', { tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(r.root, 'Sync') } }).allowed, false);
 });
 
+test('a job account may not search a folder that holds the personal vault, alone or beside its own compartment', () => {
+  const r = rig();
+  const shared = path.join(r.root, 'Shared'), personalOnly = path.join(shared, 'personal'), romulus = path.join(shared, 'romulus');
+  for (const dir of [personalOnly, romulus]) fs.mkdirSync(dir, { recursive: true });
+  fs.renameSync(r.vault, path.join(personalOnly, 'vault'));
+  fs.writeFileSync(r.config, JSON.stringify({
+    vault: path.join(personalOnly, 'vault'), personal: [ACCOUNTS.personal], compartments: { romulus: { path: romulus, accounts: [ACCOUNTS.romulus] } },
+  }));
+  const search = dir => ({ cwd: '/tmp', tool_name: 'Bash', tool_input: { command: `rg secret ${dir}` } });
+  for (const holder of [shared, personalOnly]) {
+    for (const input of [
+      search(holder),
+      { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: `cd ${holder} && grep -rn secret .` } },
+      ...['rg secret', 'rg secret 2>/dev/null', 'rg secret personal 2>/dev/null', 'rg secret | tee /tmp/out', 'ls /tmp; rg "a|b"', 'rg "secret/key"', 'node walk.js > /tmp/out']
+        .map(command => ({ cwd: holder, tool_name: 'Bash', tool_input: { command } })),
+      { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: `node walk.js ${holder}` } },
+      { cwd: '/tmp', tool_name: 'Grep', tool_input: { pattern: 'secret', path: holder } },
+    ]) assert.equal(run(r, 'romulus', input).allowed, false, JSON.stringify(input));
+  }
+  assert.equal(run(r, 'romulus', search(romulus)).allowed, true);
+  assert.equal(run(r, 'personal', search(personalOnly)).allowed, true);
+  for (const command of [`rg "a|b" ${romulus} 2>/dev/null`, `cd ${romulus} && rg secret 2>/dev/null`, `cat ${romulus}/a.md | grep -r x`, "cat > /tmp/out <<'EOF'\nPlease find the key.\nEOF"]) {
+    assert.equal(run(r, 'romulus', { cwd: shared, tool_name: 'Bash', tool_input: { command } }).allowed, true, command);
+  }
+});
+
 test('the personal vault and the other compartments keep working beside an outside compartment', () => {
   const r = outsideRig();
   assert.equal(run(r, 'personal', write(path.join(r.vault, '00 Human/new.md'))).allowed, true);
