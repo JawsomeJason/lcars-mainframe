@@ -112,12 +112,12 @@ test('a number that stopped is split by whether a connector fills it', () => {
 });
 
 test('the daily log reads the report, and the numbers it fills are not called unfilled', () => {
-  const vault = tree({ ...template('vault_hygiene_issues'), ...dailies(['', '', '', '']), 'Machine/Home/a.md': typed('[[Gone]]') });
+  const vault = tree({ ...template('vault_hygiene_issues'), ...dailies(['', '', '', '']), [DAILY + '2026-12-20.md']: typed('## Activity\n', 'daily'), 'Machine/Home/a.md': typed('[[Gone]]') });
   run(vault);
   assert.doesNotMatch(fs.readFileSync(path.join(vault, REPORT), 'utf8'), /vault_hygiene_issues/);
   let out = '';
   dailyLog({ vault, state: path.join(vault, 'none'), date: '2026-12-20', dryRun: true, now: new Date(2026, 11, 21, 9), write: s => { out += s; }, warn: () => {} });
-  assert.match(out, /would set: vault_hygiene_issues: 2/);
+  assert.match(out, /add: .*\[hygiene\] .*\n[^]*vault_hygiene_issues: 2/);
 });
 
 test('a job that logged most days and went quiet is named; an occasional one is not', () => {
