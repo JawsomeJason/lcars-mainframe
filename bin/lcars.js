@@ -9,6 +9,7 @@ const sync = require('../lib/sync');
 const { collect, discover, providers, trackedProperties, blocker } = require('../lib/collect');
 const schedule = require('../lib/schedule');
 const doctor = require('../lib/doctor');
+const { hygiene } = require('../lib/hygiene');
 const pkg = require('../package.json');
 
 const PAYLOAD = path.join(__dirname, '..', 'vault');
@@ -24,6 +25,8 @@ const HELP = `lcars ${pkg.version}: install, upgrade and run a Memory Alpha vaul
   lcars stop                        stop the daily run
   lcars restart [--at HH:MM] [--env-file <file>]  install again, keeping time and env file, re-pinning node and PATH
   lcars doctor                      check the vault, schedule, last run and connectors; exit 1 on a failure
+  lcars hygiene                     write a report on links, types, metrics and missed runs to Machine/Outputs/vault-hygiene.md
+  lcars hygiene --fix               list safe repairs under Machine/; add --yes to make them
   (older names: lcars schedule install, lcars schedule remove)
 
   --vault <dir>   the vault (default: the nearest folder above here with .lcars/)
@@ -32,7 +35,7 @@ const HELP = `lcars ${pkg.version}: install, upgrade and run a Memory Alpha vaul
   --force         allow upgrade to go back to an older lcars`;
 
 const VALUED = new Set(['vault', 'only', 'at', 'env-file']);
-const BOOLEAN = new Set(['dry-run', 'yes', 'force', 'version', 'help']);
+const BOOLEAN = new Set(['dry-run', 'yes', 'fix', 'force', 'version', 'help']);
 
 /** Unknown flags are errors: a typo like --dryrun must never fall through to a real write. */
 function parseArgs(argv) {
@@ -181,6 +184,7 @@ async function main(argv = process.argv.slice(2)) {
       try { vault = findVault(opts); } catch (error) { process.stdout.write('✗ vault: ' + error.message + '\n'); return 1; }
       return doctor({ vault, version: CORE.version });
     }
+    case 'hygiene': return hygiene({ vault: findVault(opts), dryRun: !!opts['dry-run'], fix: !!opts.fix, yes: !!opts.yes });
     case undefined: case 'help': process.stdout.write(HELP + '\n'); return 0;
     default: throw Error('Unknown command: ' + command + '\n\n' + HELP);
   }

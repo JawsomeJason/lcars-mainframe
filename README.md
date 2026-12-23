@@ -24,6 +24,7 @@ lcars status                # version, core files you changed, connector health
 lcars collect --dry-run     # read every tracked number, write nothing
 lcars collect               # write them into today's daily note
 lcars doctor                # health check: vault, schedule, last run, connectors; exit 1 on a failure
+lcars hygiene               # report on the notes: broken links, orphans, missing types, stopped numbers (docs/hygiene.md)
 lcars start --at 07:00 --env-file ~/.env.lcars   # collect every day (launchd on macOS)
 lcars restart               # after a Node upgrade: keeps time and env file, re-pins node and PATH
 lcars stop                  # turn the daily run off
