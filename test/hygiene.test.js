@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { hygiene, REPORT } = require('../lib/hygiene');
+const { dailyLog } = require('../lib/daily-log');
 
 const NOW = new Date(2026, 11, 20, 9);
 const DAILY = '00 Human/10 Daily Notes/';
@@ -108,6 +109,15 @@ test('a number that stopped is split by whether a connector fills it', () => {
   });
   assert.match(out, /Repair the source of the numbers that stopped: `subs` \(3 days\)\./);
   assert.match(out, /numbers nobody fills: `by_hand` \(3 days\)\./);
+});
+
+test('the daily log reads the report, and the numbers it fills are not called unfilled', () => {
+  const vault = tree({ ...template('vault_hygiene_issues'), ...dailies(['', '', '', '']), 'Machine/Home/a.md': typed('[[Gone]]') });
+  run(vault);
+  assert.doesNotMatch(fs.readFileSync(path.join(vault, REPORT), 'utf8'), /vault_hygiene_issues/);
+  let out = '';
+  dailyLog({ vault, state: path.join(vault, 'none'), date: '2026-12-20', dryRun: true, now: new Date(2026, 11, 21, 9), write: s => { out += s; }, warn: () => {} });
+  assert.match(out, /would set: vault_hygiene_issues: 2/);
 });
 
 test('a job that logged most days and went quiet is named; an occasional one is not', () => {

@@ -274,3 +274,28 @@ test('a whole-vault read reaches no compartment once every compartment has its o
   assert.equal(run(r, 'personal', { tool_name: 'Bash', tool_input: { command: `find ${path.join(r.root, 'Sync')} -name x` } }).allowed, false);
   assert.equal(run(r, 'personal', { cwd: r.root, tool_name: 'Bash', tool_input: { command: `node walk.js "${path.join(r.root, 'Sync')}"` } }).allowed, false);
 });
+
+test('the search index and question log are personal, and a search above them is too', () => {
+  const r = outsideRig();
+  for (const account of ['personal', 'romulus']) {
+    const state = path.join(r.root, 'home-' + account, '.local/state/lcars');
+    const reads = [`cat ${state}/ab12cd34/questions.jsonl`, `sqlite3 ${state}/ab12cd34/index.db .dump`, `rg secret ${path.dirname(state)}`];
+    for (const command of reads) assert.equal(run(r, account, { cwd: '/tmp', tool_name: 'Bash', tool_input: { command } }).allowed, account === 'personal', account + ': ' + command);
+  }
+});
+
+test('vault-search keeps its files in the folder the hook guards', () => {
+  const r = outsideRig();
+  const home = path.join(r.root, 'home-romulus');
+  spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'vault-search.js'), '--vault', r.vault, 'anything'], { env: { PATH: process.env.PATH, HOME: home } });
+  const files = fs.readdirSync(home, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
+  assert.deepEqual(files.map((f) => path.basename(f)).sort(), ['index.db', 'questions.jsonl']);
+  for (const file of files) assert.equal(run(r, 'romulus', { cwd: '/tmp', tool_name: 'Read', tool_input: { file_path: file } }).allowed, false, file);
+});
+
+test('vault-search is refused for a job account, because the command names the vault', () => {
+  const r = outsideRig();
+  const ask = { cwd: '/tmp', tool_name: 'Bash', tool_input: { command: `vault-search --vault "${r.vault}" how is the server cooled` } };
+  assert.equal(run(r, 'personal', ask).allowed, true);
+  assert.equal(run(r, 'romulus', ask).allowed, false);
+});

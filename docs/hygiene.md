@@ -11,7 +11,7 @@ lcars hygiene --fix          # list the safe repairs, write nothing
 lcars hygiene --fix --yes    # make them
 ```
 
-The report compares its totals with the last run on an earlier day. The history table in the report is the only record of earlier runs, so keep it.
+The report compares its totals with the last run on an earlier day. The history table in the report is the only record of earlier runs, so keep it. `bin/daily-log.js` also reads it, and logs each run in that day's note.
 
 ## What it counts
 
@@ -29,7 +29,7 @@ A link that names only a note inside a compartment, with no path, looks like any
 **Top fixes** and the lists below it also cover the jobs that feed the vault:
 
 - **Missed days.** A past day has no daily note, or its note has no reading for any tracked number.
-- **Numbers that stopped.** A tracked number has had no reading for 3 days or more. The report separates a number whose connector fails from a number that no connector fills.
+- **Numbers that stopped.** A tracked number has had no reading for 3 days or more. The `vault_*` numbers are left out, because `bin/daily-log.js` fills them. The report separates a number whose connector fails from a number that no connector fills.
 - **False zeros.** A number reads `0`, but its other readings are all 10 or more, and there are at least 5 of them. A number that is often small, such as a count of meetings, is never flagged.
 - **Quiet jobs.** An `## Activity` tag appears on at least 5 days, and on at least 60% of the days between its first line and its last, but missed some of the last 7. A tag that has been silent for 30 days counts as retired.
 - **Workflows with no recorded run.** `FINDINGS.md` has no dated entry, and no Activity line carries the workflow's name.

@@ -16,6 +16,7 @@ const SEARCH_TOOL = /^(Grep|Glob)$|^mcp__.*(search|tree|find|glob|grep)/i;
 const SEARCH_COMMAND = /(^|[\s;&|(`])(rg|ag|ack|fd|find|tree|du|rsync|tar|zip)(\s|$)|\bgrep\s[^|;&]*-[a-zA-Z]*[rR]|\bgit\s+(-C\s+\S+\s+)?grep\b|\bls\s[^|;&]*-[a-zA-Z]*R|--recursive|\b(os\.walk|rglob|glob|readdir|readdirSync|scandir|listdir|walk)\b/;
 const WALKER_COMMAND = /(^|[\s;&|(`])((\S*\/)?(node|python\d*(\.\d+)?|ruby|perl|php|deno|bun|tsx|npx|sh|bash|zsh|fish|osascript|ditto)(\s|$)|cp\s+(-\S*\s+)*-\S*[rRa]|scp\s+-\S*r|\S*\.(c?js|mjs|ts|py|rb|pl|sh)(\s|$))/;
 const GLOB =/[*?[{]/;
+const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
 const cacheDir = () => path.join(process.env.TMPDIR || '/tmp', 'vault-boundary-' + process.getuid());
@@ -69,6 +70,8 @@ function areas(p, search, roots, guarded, outside, inVault) {
     if (search && inVault && k !== '/' && under(work, k)) return [PERSONAL, EVERY_COMPARTMENT];
     if (under(k, vault)) return [PERSONAL];
   }
+  const state = key(PERSONAL_STATE);
+  if (under(k, state) || (search && k !== '/' && under(state, k))) return [PERSONAL];
   return [];
 }
 
