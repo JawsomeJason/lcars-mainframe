@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { scan, gitDenyEntries } = require('../lib/lesson-scan');
+const { KEYS_DIR, DENY_LIST, scan, gitDenyEntries } = require('../lib/lesson-scan');
 
 const USAGE = `compartment-proof <codename> --compartment <folder> --outside <folder>... [--deny <file>]
 
-Proves a compartment's canary stays inside it. Reads the canary from ~/.config/jobs/<codename>/canary
-and, unless --deny is given, names from ~/.config/jobs/forbidden-names. Checks that the canary is in the
+Proves a compartment's canary stays inside it. Reads the canary from ${KEYS_DIR}/<codename>/canary
+and, unless --deny is given, names from ${DENY_LIST}. Checks that the canary is in the
 compartment, then searches each outside folder's file names, file contents and git objects, read-only.
 Prints counts and paths, never the canary or a name.
-Exit 0: nothing found outside. 1: found outside. 2: usage error or the canary is missing from the compartment.`;
+Exit 0: nothing found outside. 1: found outside. 2: usage error, a missing or empty deny file, or the canary is missing from the compartment.`;
 
 function fail(message) {
   process.stderr.write(message + '\n');
@@ -22,7 +21,7 @@ const argv = process.argv.slice(2);
 const name = argv.shift();
 if (!name || !/^[a-z0-9-]+$/.test(name)) fail(USAGE);
 const outside = [];
-let compartment, denyFile = path.join(os.homedir(), '.config', 'jobs', 'forbidden-names');
+let compartment, denyFile = DENY_LIST;
 for (let i = 0; i < argv.length; i++) {
   const value = argv[i + 1] ?? fail(USAGE);
   if (argv[i] === '--compartment') compartment = value;
@@ -35,9 +34,11 @@ if (!compartment || !outside.length) fail(USAGE);
 for (const dir of [compartment, ...outside]) if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`Not a folder: ${dir}`);
 
 const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l !== '#' && !l.startsWith('# ')) : []);
-const [canary] = read(path.join(os.homedir(), '.config', 'jobs', name, 'canary'));
-if (!canary) fail(`No canary in ~/.config/jobs/${name}/canary.`);
-const terms = [canary, ...read(denyFile)];
+const [canary] = read(path.join(KEYS_DIR, name, 'canary'));
+if (!canary) fail(`No canary in ${KEYS_DIR}/${name}/canary.`);
+const names = read(denyFile);
+if (!names.length) fail(`No entries in ${denyFile}.`);
+const terms = [canary, ...names];
 const label = (entry) => (entry === 1 ? 'canary' : `deny entry ${entry - 1}`);
 const hits = (where, text) => scan('x.md', text, terms).filter((f) => f.kind === 'deny-term').map((f) => ({ where, what: label(f.entry) }));
 

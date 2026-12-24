@@ -44,13 +44,13 @@ function fixture() {
   fs.writeFileSync(path.join(root, 'wt', 'draft.md'), 'work in progress\n');
   put('.stversions/00 Human/Daily/2026-12-01~20261201-120000.md', 'old Zorblax copy\n');
   put('00 Human/Daily/2026-12-01.sync-conflict-20261202-101010-ABCDEFG.md', 'zorblax conflict\n');
-  const deny = path.join(root, 'forbidden-names');
+  const deny = path.join(root, 'deny-list');
   fs.writeFileSync(deny, 'Zorblax\n');
-  const args = ['--vault', vault, '--deny', deny, '--backup', path.join(root, 'backup'), '--stage', path.join(root, 'stage'), '--move', 'jira'];
+  const args = ['--vault', vault, '--deny', deny, '--backup', path.join(root, 'backup'), '--stage', path.join(root, 'stage'), '--move', 'jira', '--codename', 'harbor'];
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'headroom'), '#!/bin/sh\necho "no: memory pressure level 2"\nexit 1\n', { mode: 0o755 });
-  const run = (extra = args) => spawnSync(process.execPath, [BIN, ...extra], { encoding: 'utf8', env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } });
+  const run = (extra = args) => spawnSync(process.execPath, [BIN, ...extra], { encoding: 'utf8', env: { ...process.env, LCARS_KEYS_DIR: undefined, LCARS_DENY_LIST: undefined, HOME: home, PATH: `${bin}:${process.env.PATH}` } });
   return { root, vault, args, run, git };
 }
 
@@ -79,12 +79,12 @@ test('vault-clean backs up, stages connectors, cleans notes and history, and pro
   assert.ok(!fs.existsSync(path.join(f.vault, 'local/connectors/jira')));
   assert.ok(fs.existsSync(path.join(f.vault, 'local/connectors/era')));
 
-  assert.equal(fs.readFileSync(path.join(f.vault, '00 Human/Daily/2026-12-01.md'), 'utf8'), "# Monday\nMet romulus's team at romulus.com.\nLunch with Ana.\n");
-  assert.ok(fs.existsSync(path.join(f.vault, 'Machine/.archive/romulus-plan.md')));
+  assert.equal(fs.readFileSync(path.join(f.vault, '00 Human/Daily/2026-12-01.md'), 'utf8'), "# Monday\nMet harbor's team at harbor.com.\nLunch with Ana.\n");
+  assert.ok(fs.existsSync(path.join(f.vault, 'Machine/.archive/harbor-plan.md')));
   assert.deepEqual([...fs.readFileSync(path.join(f.vault, 'photo.png'))], [0x89, 0x50, 0, 1, 2]);
 
   assert.doesNotMatch(f.git('log', '--all', '-p', '--format=%an %ae %cn %ce %B').stdout, /zorblax/i);
-  assert.match(f.git('log', '-1', '--format=%ae').stdout, /jason@romulus\.com/);
+  assert.match(f.git('log', '-1', '--format=%ae').stdout, /jason@harbor\.com/);
   assert.equal(f.git('remote', 'get-url', 'origin').stdout.trim(), 'git@example.com:me/vault.git');
   assert.equal(f.git('status', '--porcelain', '--untracked-files=no').stdout, '');
   assert.doesNotMatch(f.git('ls-files').stdout, /stversions|sync-conflict/);
@@ -96,7 +96,7 @@ test('vault-clean rewrites remote-only branches too, goes on when headroom refus
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /headroom refused/);
   assert.match(r.stdout, /1 remote-only branch kept as a local branch/);
-  assert.match(f.git('show', 'pr-1:local/connectors/loan/notes.md').stdout, /built at romulus/);
+  assert.match(f.git('show', 'pr-1:local/connectors/loan/notes.md').stdout, /built at harbor/);
   assert.doesNotMatch(f.git('log', '--all', '-p').stdout, /zorblax/i);
   const again = f.run();
   assert.equal(again.status, 0, again.stdout + again.stderr);
@@ -118,11 +118,11 @@ test('vault-clean refuses a deny entry with no letter or digit, and a rename ont
   fs.appendFileSync(f.args[f.args.indexOf('--deny') + 1], '***\n');
   assert.equal(f.run().status, 2);
   const g = fixture();
-  fs.writeFileSync(path.join(g.vault, 'Machine/.archive/romulus-plan.md'), 'mine\n');
+  fs.writeFileSync(path.join(g.vault, 'Machine/.archive/harbor-plan.md'), 'mine\n');
   const r = g.run();
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /would replace an existing Machine\/\.archive\/romulus-plan\.md/);
-  assert.equal(fs.readFileSync(path.join(g.vault, 'Machine/.archive/romulus-plan.md'), 'utf8'), 'mine\n');
+  assert.match(r.stderr, /would replace an existing Machine\/\.archive\/harbor-plan\.md/);
+  assert.equal(fs.readFileSync(path.join(g.vault, 'Machine/.archive/harbor-plan.md'), 'utf8'), 'mine\n');
 });
 
 test('a failing command shows its own error, with each name replaced by the codename', () => {
@@ -130,7 +130,7 @@ test('a failing command shows its own error, with each name replaced by the code
   fs.writeFileSync(path.join(f.vault, '.git/hooks/pre-commit'), '#!/bin/sh\necho "Zorblax policy blocks this commit" >&2\nexit 1\n', { mode: 0o755 });
   const r = f.run();
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /git commit exited 1: romulus policy blocks this commit/);
+  assert.match(r.stderr, /git commit exited 1: harbor policy blocks this commit/);
   assert.doesNotMatch(r.stdout + r.stderr, /zorblax/i);
 });
 

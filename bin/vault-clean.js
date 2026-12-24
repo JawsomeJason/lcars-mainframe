@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { variantPattern, variantRegExp, gitDenyEntries } = require('../lib/lesson-scan');
+const { DENY_LIST, variantPattern, variantRegExp, gitDenyEntries } = require('../lib/lesson-scan');
 
-const USAGE = `vault-clean --vault <folder> --backup <folder> --stage <folder> [--move <connector>]... [--deny <file>] [--codename <name>]
+const USAGE = `vault-clean --vault <folder> --backup <folder> --stage <folder> [--move <connector>]... --codename <name> [--deny <file>]
 
 Cleans a job's names out of a personal vault. Runs these steps in order and stops at the first failure:
 1. backup: writes a tar of the vault, .git included, into --backup (mode 700).
@@ -18,7 +18,7 @@ Cleans a job's names out of a personal vault. Runs these steps in order and stop
    headroom refusal and goes on.
 5. copies: counts Syncthing version and conflict files left in the vault.
 6. proof: runs lesson-scan over the vault and searches every git object and ref name.
-With no --deny it reads ~/.config/jobs/forbidden-names; --codename defaults to romulus.
+With no --deny it reads ${DENY_LIST}.
 A rerun skips a backup and connectors already done, so after a failure run the same command again.
 Prints counts and paths, never an entry. Exit 0: proof found nothing. 1: a step failed. 2: usage error.`;
 
@@ -27,7 +27,7 @@ function usage(message) {
   process.exit(2);
 }
 
-const opts = { move: [], deny: path.join(os.homedir(), '.config', 'jobs', 'forbidden-names'), codename: 'romulus' };
+const opts = { move: [], deny: DENY_LIST };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 2) {
   const flag = argv[i].replace(/^--/, '');
@@ -36,7 +36,7 @@ for (let i = 0; i < argv.length; i += 2) {
   else if (['vault', 'backup', 'stage', 'deny', 'codename'].includes(flag)) opts[flag] = value;
   else usage(`Unknown option ${argv[i]}.`);
 }
-if (!opts.vault || !opts.backup || !opts.stage) usage();
+if (!opts.vault || !opts.backup || !opts.stage || !opts.codename) usage();
 if (!/^[a-z0-9-]+$/.test(opts.codename)) usage('--codename takes lowercase letters, digits and hyphens.');
 
 const say = (s) => process.stdout.write(s + '\n');

@@ -16,7 +16,7 @@ function sandbox() {
   const log = path.join(dir, 'syncthing.log');
   const stub = path.join(dir, 'syncthing');
   fs.writeFileSync(stub, `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
-  const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', env: { ...process.env, HOME: home, SYNCTHING: stub } });
+  const run = (cmd, args, env) => spawnSync(cmd, args, { encoding: 'utf8', env: { ...process.env, HOME: home, SYNCTHING: stub, LCARS_KEYS_DIR: undefined, LCARS_DENY_LIST: undefined, ...env } });
   return { dir, home, log, run };
 }
 
@@ -36,7 +36,7 @@ test('move puts the compartment in its own vault and Syncthing folder with no de
   assert.equal(fs.readFileSync(path.join(dest, 'sub', 'note.md'), 'utf8'), 'work note\n');
   assert.ok(fs.existsSync(path.join(dest, '.obsidian')));
   assert.ok(!fs.existsSync(path.join(vault, 'Machine', 'Work')));
-  const canary = fs.readFileSync(path.join(home, '.config', 'jobs', 'proto', 'canary'), 'utf8').trim();
+  const canary = fs.readFileSync(path.join(home, '.config', 'lcars', 'proto', 'canary'), 'utf8').trim();
   assert.match(fs.readFileSync(path.join(dest, `${canary}.md`), 'utf8'), new RegExp(canary));
   assert.ok(!r.stdout.includes(canary));
   const calls = fs.readFileSync(log, 'utf8');
@@ -60,7 +60,7 @@ test('move refuses an existing destination', () => {
 });
 
 function withKey(home) {
-  const keys = path.join(home, '.config', 'jobs', 'proto');
+  const keys = path.join(home, '.config', 'lcars', 'proto');
   fs.mkdirSync(keys, { recursive: true });
   const key = path.join(home, 'private.key');
   spawnSync('age-keygen', ['-o', key]);
@@ -95,15 +95,15 @@ test('archive refuses a private key in the recipient file and an output inside t
   const src = path.join(dir, 'proto');
   fs.mkdirSync(src);
   assert.equal(run(path.join(BIN, 'compartment-archive.sh'), ['proto', src, path.join(src, 'backups')]).status, 2);
-  fs.copyFileSync(key, path.join(home, '.config', 'jobs', 'proto', 'age.pub'));
+  fs.copyFileSync(key, path.join(home, '.config', 'lcars', 'proto', 'age.pub'));
   assert.equal(run(path.join(BIN, 'compartment-archive.sh'), ['proto', src, path.join(dir, 'out')]).status, 2);
 });
 
 function proofSetup() {
   const box = sandbox();
   const canary = 'CANARY-proto-0123456789abcdef';
-  fs.mkdirSync(path.join(box.home, '.config', 'jobs', 'proto'), { recursive: true });
-  fs.writeFileSync(path.join(box.home, '.config', 'jobs', 'proto', 'canary'), canary + '\n');
+  fs.mkdirSync(path.join(box.home, '.config', 'lcars', 'proto'), { recursive: true });
+  fs.writeFileSync(path.join(box.home, '.config', 'lcars', 'proto', 'canary'), canary + '\n');
   const deny = path.join(box.dir, 'deny.txt');
   fs.writeFileSync(deny, 'Globex Corporation\n');
   const compartment = path.join(box.dir, 'proto');
@@ -154,6 +154,23 @@ test('proof finds a deny-list name and labels it by number', () => {
   assert.equal(r.status, 1);
   assert.match(r.stdout, /retro\.md: deny entry 1/);
   assert.ok(!/globex/i.test(r.stdout));
+});
+
+test('proof reads the canary and deny list from LCARS_KEYS_DIR and LCARS_DENY_LIST', () => {
+  const { dir, home, compartment, personal, run } = proofSetup();
+  const keys = path.join(dir, 'elsewhere');
+  fs.renameSync(path.join(home, '.config', 'lcars'), keys);
+  fs.writeFileSync(path.join(personal, 'retro.md'), 'met globex corporation\n');
+  const r = run(path.join(BIN, 'compartment-proof.js'), ['proto', '--compartment', compartment, '--outside', personal], { LCARS_KEYS_DIR: keys, LCARS_DENY_LIST: path.join(dir, 'deny.txt') });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /retro\.md: deny entry 1/);
+});
+
+test('proof refuses to pass without a deny list', () => {
+  const { compartment, personal, run } = proofSetup();
+  const r = run(path.join(BIN, 'compartment-proof.js'), ['proto', '--compartment', compartment, '--outside', personal]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /No entries in/);
 });
 
 test('proof refuses to pass when the canary is missing from the compartment', () => {

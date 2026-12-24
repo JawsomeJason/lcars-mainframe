@@ -88,17 +88,17 @@ test('a note that cannot be read is named, and the rest are still searched', () 
 
 test('compartments, local, hidden folders, symlinks and conflict copies are never indexed', () => {
   const r = rig({
-    'Machine/Work/AGENTS.md': 'tribble', 'Machine/Work/romulus/note.md': 'tribble', 'local/secret.md': 'tribble', '.trash/old.md': 'tribble',
+    'Machine/Work/AGENTS.md': 'tribble', 'Machine/Work/harbor/note.md': 'tribble', 'local/secret.md': 'tribble', '.trash/old.md': 'tribble',
     'Machine/x.sync-conflict-20261201-1.md': 'tribble', '00 Human/80 Templates/Daily.md': 'tribble', 'Machine/AGENTS.md': 'tribble',
   });
-  fs.symlinkSync(path.join(r.vault, 'Machine/Work/romulus'), path.join(r.vault, 'Machine/shortcut'));
-  fs.symlinkSync(path.join(r.vault, 'Machine/Work/romulus/note.md'), path.join(r.vault, 'Machine/link.md'));
+  fs.symlinkSync(path.join(r.vault, 'Machine/Work/harbor'), path.join(r.vault, 'Machine/shortcut'));
+  fs.symlinkSync(path.join(r.vault, 'Machine/Work/harbor/note.md'), path.join(r.vault, 'Machine/link.md'));
   assert.equal(r.ask('tribble').status, 'none');
   assert.equal(fs.readFileSync(path.join(r.root, 'state/index.db')).includes('tribble'), false);
 });
 
 test('the exclusion holds whatever the case of the folder names', () => {
-  const r = rig({ 'machine/WORK/romulus/note.md': 'tribble', 'LOCAL/secret.md': 'tribble' });
+  const r = rig({ 'machine/WORK/harbor/note.md': 'tribble', 'LOCAL/secret.md': 'tribble' });
   assert.equal(r.ask('tribble').status, 'none');
 });
 
@@ -156,7 +156,7 @@ test('questions are logged with their hits, and counted against those that reach
 });
 
 test('usage errors exit 2: a relative vault, a subfolder as vault, state inside the vault, no log', () => {
-  const r = rig({ 'Machine/Work/romulus/note.md': 'tribble' });
+  const r = rig({ 'Machine/Work/harbor/note.md': 'tribble' });
   const cli = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', cwd: r.root }).status;
   assert.equal(cli('--vault', 'vault', 'tribble'), 2);
   assert.equal(cli('--vault', path.join(r.vault, 'Machine'), '--state', path.join(r.root, 's'), 'tribble'), 2);

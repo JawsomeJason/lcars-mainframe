@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: compartment-move.sh <codename> [personal vault] [destination]
 # Moves <vault>/Machine/Work/<codename> into its own Obsidian vault and Syncthing folder,
-# shared with no device, and plants a canary note whose value is kept in ~/.config/jobs/<codename>/canary.
+# shared with no device, and plants a canary note whose value is kept in ~/.config/lcars/<codename>/canary.
 set -eu -o pipefail
 
 die() { echo "compartment-move: $*" >&2; exit 2; }
@@ -11,7 +11,7 @@ case "$name" in '' | *[!a-z0-9-]*) die "usage: compartment-move.sh <codename> [v
 vault=${2:-$HOME/Sync/memory-alpha}
 dest=${3:-$HOME/Sync/$name}
 st=${SYNCTHING:-syncthing}
-keys=$HOME/.config/jobs/$name
+keys=${LCARS_KEYS_DIR:-$HOME/.config/lcars}/$name
 
 [ -d "$vault" ] || die "no vault at $vault"
 vault=$(cd "$vault" && pwd -P)

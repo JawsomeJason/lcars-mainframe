@@ -1,6 +1,6 @@
 #!/bin/sh
 # Usage: compartment-archive.sh <codename> <compartment folder> <output folder> [keep]
-# Writes <output>/<codename>-YYYY-MM-DD.tar.age, encrypted to ~/.config/jobs/<codename>/age.pub, and keeps the newest [keep] (default 8).
+# Writes <output>/<codename>-YYYY-MM-DD.tar.age, encrypted to ~/.config/lcars/<codename>/age.pub, and keeps the newest [keep] (default 8).
 set -eu -o pipefail
 
 die() { echo "compartment-archive: $*" >&2; exit 2; }
@@ -12,7 +12,7 @@ keep=${4:-8}
 case "$name" in '' | *[!a-z0-9-]*) die "usage: compartment-archive.sh <codename> <compartment folder> <output folder> [keep]" ;; esac
 case "$keep" in '' | *[!0-9]* | 0) die "keep must be a positive number" ;; esac
 [ -d "$src" ] || die "no compartment folder at $src"
-pub=$HOME/.config/jobs/$name/age.pub
+pub=${LCARS_KEYS_DIR:-$HOME/.config/lcars}/$name/age.pub
 [ -s "$pub" ] || die "no recipient at $pub; create it with: age-keygen -o <private key path> && age-keygen -y <private key path> > $pub"
 grep -q "AGE-SECRET-KEY" "$pub" && die "$pub holds a private key; keep only the public line there"
 mkdir -p "$out"

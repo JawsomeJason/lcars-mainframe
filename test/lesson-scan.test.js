@@ -54,7 +54,7 @@ test('findings never carry the matched text', () => {
 });
 
 function cli(args, home = os.tmpdir()) {
-  return spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'lesson-scan.js'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  return spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'lesson-scan.js'), ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, LCARS_KEYS_DIR: undefined, LCARS_DENY_LIST: undefined } });
 }
 
 function fixture() {
@@ -127,10 +127,10 @@ test('cli blocks a symlink instead of crashing', () => {
   assert.match(r.stdout, /link\.md: not a regular file/);
 });
 
-test('cli reads ~/.config/jobs/forbidden-names when no --deny is given', () => {
+test('cli reads ~/.config/lcars/deny-list when no --deny is given', () => {
   const { dir, deny, lessons } = fixture();
-  fs.mkdirSync(path.join(dir, '.config', 'jobs'), { recursive: true });
-  fs.copyFileSync(deny, path.join(dir, '.config', 'jobs', 'forbidden-names'));
+  fs.mkdirSync(path.join(dir, '.config', 'lcars'), { recursive: true });
+  fs.copyFileSync(deny, path.join(dir, '.config', 'lcars', 'deny-list'));
   fs.writeFileSync(path.join(lessons, 'retro.md'), 'Hank Scorpio\n');
   const r = cli([lessons], dir);
   assert.equal(r.status, 1);

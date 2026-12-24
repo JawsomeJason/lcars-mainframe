@@ -1,18 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { scan } = require('../lib/lesson-scan');
-
-const DEFAULT_DENY = path.join(os.homedir(), '.config', 'jobs', 'forbidden-names');
+const { DENY_LIST, scan } = require('../lib/lesson-scan');
 
 const USAGE = `lesson-scan [--deny <file>...] <note or folder>...
 
 Blocks a note from moving up to the personal side when its path or text holds a deny-list entry,
 such as a compartment canary or a name, or its path is not lowercase words joined by hyphens ending in .md.
 It also blocks an empty folder.
-With no --deny it reads ${DEFAULT_DENY}. Deny files hold one entry per line; blank lines and lines starting with "# " are skipped.
+With no --deny it reads ${DENY_LIST}. Deny files hold one entry per line; blank lines and lines starting with "# " are skipped.
 Keep them on the compartment's device only. Output names each entry by its deny file and line, never by its text.
 Exit 0: clean. 1: blocked. 2: usage error, or a deny file missing or empty.`;
 
@@ -29,7 +26,7 @@ for (let i = 0; i < argv.length; i++) {
   else targets.push(argv[i]);
 }
 if (!targets.length) fail(USAGE);
-if (!denyFiles.length) denyFiles.push(DEFAULT_DENY);
+if (!denyFiles.length) denyFiles.push(DENY_LIST);
 
 for (const t of targets) if (!fs.existsSync(t)) fail(`Not found: ${t}`);
 
