@@ -369,3 +369,72 @@ test('a quoted heredoc that opens a command and that cat writes to a file is not
   const otherTool = { cwd: '/tmp', tool_name: 'mcp__files__search', tool_input: { query: "cat > x <<'E'\n'~'\nE" } };
   assert.equal(run(r, 'personal', otherTool).allowed, false);
 });
+
+test('a file that cat writes is read as text after plain setup steps and at a quoted or variable path', () => {
+  const r = rig();
+  const home = path.join(r.root, 'home-personal');
+  fs.mkdirSync(path.join(home, 'Sync', 'harbor'), { recursive: true });
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  config.compartments.harbor = { path: path.join(home, 'Sync', 'harbor'), accounts: [ACCOUNTS.harbor] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  const allowed = (command, cwd = '/tmp') => run(r, 'personal', { cwd, tool_name: 'Bash', tool_input: { command } }).allowed;
+  const model = '---- MODULE Tiers ----\nQuiet == ~(~js /\\ moves)\n====\n';
+  const dotfiles = `import glob\nh='${home}'\nfor f in [h+'/.zshrc']+glob.glob(h+'/.config/*.env'): print(f.replace(h,'~'))\n`;
+  const keyScript = '#!/bin/zsh\n[[ $name =~ \'^[A-Z]+$\' ]] || exit 1\n';
+  for (const command of [
+    `mkdir -p /tmp/tla/m && cd /tmp/tla && cat > Tiers.tla <<'EOF'\n${model}EOF\ncat > view.mjs <<'EOF'\nexport const a = 1;\nEOF\nS=${home}/bin/check; timeout 9 $S Tiers.tla --view view.mjs | tail -4`,
+    `cat > "${home}/Application Support/find.py" <<'EOF'\n${dotfiles}EOF\npython3 -I "${home}/Application Support/find.py"`,
+    `d=${home}/bots/skills/key; mkdir -p $d\ncat > $d/key.sh <<'EOF'\n${keyScript}EOF\ncat > "\${d}/SKILL.md" <<'EOF'\nRun \`zsh ~\`.\nEOF\nzsh $d/key.sh A`,
+  ]) assert.equal(allowed(command), true, command);
+  const body = "<<'E'\nrg secret ~\nE";
+  for (const command of [`cd /tmp\ncat > a2${body}`, `cd /tmp\ncat > 2 ${body}`]) assert.equal(allowed(command), true, command);
+  for (const command of [
+    'mkdir -p /tmp/a && rg -l secret ~',
+    'cd /tmp && cp -R ~ /tmp/copy',
+    'd=/tmp/a; tar czf $d/home.tgz ~',
+    'cd /tmp; zip -r home.zip "$HOME"',
+    `rsync -a ${home}/ /tmp/copy`,
+    `find ${path.dirname(home)} -name "*.md"`,
+    `d=~; cat > /tmp/a ${body}\nrg secret $d`,
+    `cd ~ && cat > /tmp/a ${body}\nrg secret`,
+    `mkdir -p /tmp/a && cat > /tmp/a/b ${body}\nrg secret ~`,
+    `mkdir -p /tmp/a && cat > ~/Sync/harbor/b ${body}`,
+    `d=~/Sync/harbor; cat > $d/b ${body}`,
+    `mkdir -p /tmp/a && cat > "/tmp/a/b" ${body} | sh`,
+    `mkdir -p /tmp/a && cat > "/tmp/a/b" <<'E' | sh\nrg secret ~\nE`,
+    `mkdir -p /tmp/a | cat > /tmp/a/b ${body}`,
+    'mkdir -p /tmp/a && cat > "/tmp/$(rg -l secret ~)" <<\'E\'\nx\nE',
+    'd=$(rg -l secret ~); cat > /tmp/a <<\'E\'\nx\nE',
+    'd="`rg -l secret ~`"; cat > /tmp/a <<\'E\'\nx\nE',
+    `d=\${x:-$(rg -l secret ~)}; cat > /tmp/a <<'E'\nx\nE`,
+    'mkdir -p /tmp/a && cat > "/tmp/a/b" <<E\n$(rg secret ~)\nE',
+    `mkdir -p /tmp/a && bash ${body}`,
+    `cd /tmp; { cat > /dev/stdout ${body}\n} | sh`,
+    `cd /tmp; cat() { sh; }\ncat > x ${body}`,
+    `cd /tmp; alias cat=sh\ncat > x ${body}`,
+    `cd /tmp; exec > >(sh)\ncat > "/dev/stdout" ${body}`,
+    `PATH=/tmp/bin; cat > x ${body}`,
+    `path=/tmp/bin; cat > x ${body}`,
+    `status=/tmp/bin; cat > x ${body}`,
+    `cd /tmp; hash -p /bin/sh cat; cat > x ${body}`,
+    `cd /tmp; sh -s \\\ncat > x ${body}`,
+    `d='\ncat > x <<"E"\n'\nrg secret ~\nE`,
+    `d="\ncat > x <<'E'\n"\nrg secret ~\nE`,
+    `mkdir x <<'A'\ncat > x <<'E'\nA\nrg secret ~\nE`,
+    "cat > a <<'E'\ne\ncat > b <<'B'\nE\nrg secret ~\nB",
+    `a=1; SECONDS='a[\${#functions[cat]::=. /dev/stdin}]'; cat > "x" ${body}`,
+    `a=1; x='a[\${#functions[cat]::=. /dev/stdin}]'; y="$a[x]"; cat > "x" ${body}`,
+    `SECONDS='a[\${#PATH::=1}]'; cat > "x" ${body}`,
+    `OPTIND='PATH=1'; cat > "x" ${body}`,
+    `OPTIND=PATH=1; cat > x ${body}`,
+    `OPTIND=--PATH; cat > x ${body}`,
+    `HISTCMD='PATH=1'; cat > "x" ${body}`,
+    `HISTCHARS='!^c'\ncat > "x" ${body}`,
+    `cd "$PWD[(PATH=1)*0,-1]" && cat > "x" ${body}`,
+    `cd /tmp && cat > "$PWD[(PATH=1)*0,-1]" ${body}`,
+    `cd $PWD:F:PATH=1:h && cat > x ${body}`,
+    `cd /tmp\ncat > 2${body}`,
+    `cat >2${body}`,
+    `cd /tmp # it's\ncat > x ${body}\n: '`,
+  ]) assert.equal(allowed(command), false, command);
+});

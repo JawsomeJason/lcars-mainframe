@@ -59,7 +59,7 @@ A **journal connector** writes what happened into the daily notes' `## Activity`
 - Any other account, or a signed-out session, is refused anywhere in the vault.
 - No session may touch the hook's own folder or its per-session cache, so a session cannot rewrite its config or forge its account.
 
-The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, chained `cd`, `pushd` and `git -C` targets, quoted and escaped spaces, shell globs and symlinks, and compares paths without case. It skips text the tool writes, such as `content`, `new_string`, `new_source` and the body of each `cat > path <<'EOF'` heredoc that opens a Bash command. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
+The hook reads every string in the tool input, not only known path fields, so it also covers MCP tools. It resolves `~`, `$HOME`, relative paths, chained `cd`, `pushd` and `git -C` targets, quoted and escaped spaces, shell globs and symlinks, and compares paths without case. It skips text the tool writes, such as `content`, `new_string`, `new_source` and the body of each `cat > path <<'EOF'` heredoc that opens a Bash command. Before each `cat`, only `mkdir`, `cd`, `touch` and `chmod` steps and one-letter variables may come, and their words may hold only plain path characters and simple variables. It checks the account with `claude auth status` once per session, only when a call reaches the vault.
 
 Install it once per machine, from a terminal, since the hook refuses any session that edits its folder:
 
