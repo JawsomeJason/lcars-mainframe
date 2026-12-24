@@ -419,6 +419,7 @@ test('a file that cat writes is read as text after plain setup steps and at a qu
     `d='\ncat > x <<"E"\n'\nrg secret ~\nE`,
     `d="\ncat > x <<'E'\n"\nrg secret ~\nE`,
     `mkdir x <<'A'\ncat > x <<'E'\nA\nrg secret ~\nE`,
+    "cat > a <<'E'\ne\ncat > b <<'B'\nE\nrg secret ~\nB",
     `cd /tmp # it's\ncat > x ${body}\n: '`,
   ]) assert.equal(allowed(command), false, command);
 });

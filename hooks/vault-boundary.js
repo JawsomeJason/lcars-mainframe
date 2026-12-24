@@ -18,7 +18,9 @@ const WALKER_COMMAND = /(^|[\s;&|(`])((\S*\/)?(node|python\d*(\.\d+)?|ruby|perl|
 const GLOB =/[*?[{]/;
 const HEREDOC = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\n|$)/g;
 const REDIRECT = /\d*&?[<>]+&?\s*[^\s|;&]+/g;
-const OPENING_HEREDOC_WRITES = /(cat[ \t]*>>?[ \t]*[\w.\/~-]+[ \t]*<<[ \t]*(['"])(\w+)\2\n)(?:[^\n]*\n)*?\3(?:\n|$)/gy;
+const SHELL_WORD = /(?:[\w.\/~@%+,:=-]|\$\w|\$\{\w+\}|"(?:[^"`\\$\n]|\$\w|\$\{\w+\})*"|'[^'\n]*')+/.source;
+const SETUP_STEP = `(?:(?:mkdir|cd|touch|chmod)(?:[ \\t]+${SHELL_WORD})+|(?!\\w*(?:path|PATH)=)[A-Za-z_]\\w*=(?:${SHELL_WORD})?)[ \\t]*(?:&&|;|\\n)[ \\t\\n]*`;
+const OPENING_HEREDOC_WRITES = new RegExp(`((?:${SETUP_STEP})*cat[ \\t]*>>?[ \\t]*${SHELL_WORD}[ \\t]*<<[ \\t]*(['"])(\\w+)\\2\\n)(?:[^\\n]*\\n)*?\\3(?:\\n|$)`, 'gy');
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
