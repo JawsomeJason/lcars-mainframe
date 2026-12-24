@@ -387,6 +387,7 @@ test('a file that cat writes is read as text after plain setup steps and at a qu
     `d=${home}/bots/skills/key; mkdir -p $d\ncat > $d/key.sh <<'EOF'\n${keyScript}EOF\ncat > "\${d}/SKILL.md" <<'EOF'\nRun \`zsh ~\`.\nEOF\nzsh $d/key.sh A`,
   ]) assert.equal(allowed(command), true, command);
   const body = "<<'E'\nrg secret ~\nE";
+  for (const command of [`cd /tmp\ncat > a2${body}`, `cd /tmp\ncat > 2 ${body}`]) assert.equal(allowed(command), true, command);
   for (const command of [
     'mkdir -p /tmp/a && rg -l secret ~',
     'cd /tmp && cp -R ~ /tmp/copy',
@@ -432,6 +433,8 @@ test('a file that cat writes is read as text after plain setup steps and at a qu
     `cd "$PWD[(PATH=1)*0,-1]" && cat > "x" ${body}`,
     `cd /tmp && cat > "$PWD[(PATH=1)*0,-1]" ${body}`,
     `cd $PWD:F:PATH=1:h && cat > x ${body}`,
+    `cd /tmp\ncat > 2${body}`,
+    `cat >2${body}`,
     `cd /tmp # it's\ncat > x ${body}\n: '`,
   ]) assert.equal(allowed(command), false, command);
 });
