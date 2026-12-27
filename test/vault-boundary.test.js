@@ -450,13 +450,10 @@ function homeRig() {
   return { home, bash };
 }
 
-test('a match operator or the text of an Orca message is not a reach for the home folder', () => {
+test('the text of an Orca message is not a reach for the home folder', () => {
   const { home, bash } = homeRig();
   const mail = '"${ORCA_CLI_COMMAND:-orca}" orchestration send --to bot:Scotty --type handoff';
   for (const command of [
-    'cp a.sh b.sh\ncat > calm.sh <<\'X\'\n[[ $1 =~ ^[0-9]+$ ]] && shift\nX',
-    'ps -Ao stat=,comm= | awk \'$1 ~ /^R/ {print $2}\'; grep -r x .',
-    'ps | awk -F: \'$2 !~ /x/\'; find . -name y',
     `${mail} --subject 'I did not find it' --body 'It named ${home} and the worker'"'"'s ~ path' 2>&1 | head -1`,
     `orca orchestration reply --id msg_1 --body 'find ~ and ${home}, it'\\''s fine'`,
   ]) {
@@ -465,28 +462,14 @@ test('a match operator or the text of an Orca message is not a reach for the hom
   }
 });
 
-test('a search of the home folder stays refused beside a match operator or an Orca message', () => {
+test('a search of the home folder stays refused beside an Orca message', () => {
   const { home, bash } = homeRig();
   for (const command of [
     'find ~ -name x',
     `orca orchestration send${' --a'.repeat(60)} ; find ${home}`,
-    'cat \'awk \'$x ~/job/\'note.md\'',
-    'ls -R \'awk \'$x ~ /none/\'\'',
-    'echo "a\\"; awk "; du \'; awk \'$x ~ /none/\'\'',
-    'F=\'ls -R\'; awk() { eval "$1"; }; awk \'$F ~ /none/\'',
-    'make -s -f - <<\'M\'\nD =~ \nall:\n\tfind $(D) -name x\nM',
-    's=\'D =~ \'; eval " find ${s#*=} -name x"',
-    'x=~; find $x',
-    'du --exclude=~ .',
-    'ls -R ~',
-    'find $1 ~ /tmp/ -name x',
-    'awk \'{print}\' a; du $1 ~ /tmp/',
-    'echo "awk \'"; du $1 ~ /x/ | sort; echo "\'"',
-    'awk \'BEGIN { system("x; du ~") }\'',
-    'awk \'$1 ~ /x/ { system("x; find ~") }\' a',
-    'sh -c \'du ~\'',
     `find ${home} -name x; orca orchestration send --to bot:Scotty --body 'hi'`,
     `orca orchestration send --to bot:Scotty --body 'hi'; find ${home}`,
+    `orca orchestration send --to bot:Scotty --body 'hi'\nfind ${home}`,
     `orca orchestration send --to bot:Scotty --body 'hi' | xargs find ${home}`,
     `orca orchestration send --to bot:Scotty --body "$(find ${home})"`,
     `orca orchestration send --to bot:Scotty --body 'a'$(find ${home})'b'`,
@@ -496,4 +479,10 @@ test('a search of the home folder stays refused beside a match operator or an Or
   ]) {
     assert.equal(bash(command).allowed, false, command);
   }
+});
+
+test('a refusal over the bare home folder says that an operator tilde counts', () => {
+  const { home, bash } = homeRig();
+  assert.match(bash('[[ $x =~ y ]] || find . -name y').stderr, /A lone ~ counts/);
+  assert.doesNotMatch(bash(`cat ${home}/job/note.md`).stderr, /A lone ~/);
 });

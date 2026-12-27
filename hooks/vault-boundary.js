@@ -22,13 +22,8 @@ const SHELL_WORD = /(?:[\w.\/~-]|\$\w|\$\{\w+\}|"(?:[\w.\/~ -]|\$\w|\$\{\w+\})*"
 const SETUP_STEP = `(?:(?:mkdir|cd|touch|chmod)(?:[ \\t]+${SHELL_WORD})+|[A-Za-z]=${SHELL_WORD})[ \\t]*(?:&&|;|\\n)[ \\t\\n]*`;
 const OPENING_HEREDOC_WRITES = new RegExp(`((?:${SETUP_STEP})*cat[ \\t]*>>?[ \\t]*${SHELL_WORD}[ \\t]*(?<![ \\t>]\\d+)<<[ \\t]*(['"])(\\w+)\\2\\n)(?:[^\\n]*\\n)*?\\3(?:\\n|$)`, 'gy');
 const QUOTED = /'[^']*'(?:(?:"'"|\\')'[^']*')*/.source;
-const ORCA_MAIL = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.][\\w:.-]*)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
-const MAIL_TEXT = new RegExp(`(--(?:subject|body|question)[ \\t]+)${QUOTED}`, 'g');
-const TEST_MATCH = /((?:^|\n|;|&&|\|\||\bif|\bwhile)[ \t]*(?:![ \t]*)?\[\[[ \t]+"?\$\{?\w+\}?"?[ \t]+)=~(?=[ \t][^\n]*\]\])/g;
-const AWK_MATCH = /((?:^|[|;&\n]|\bdo )[ \t]*g?awk(?:[ \t]+-F[ \t]*(?:'[^']*'|[^\s'"|;&]+))?[ \t]+'[ \t]*\$\w+[ \t]*)!?~(?=[ \t]*\/(?:\\.|[^\/\\\n'])*\/[ \t]*[{'])/g;
-// Every quote before this point is closed, so the next one opens a string.
-const CLOSED_QUOTES = /^(?:[^'"\\#<`$]|\$(?!')|\\.|'[^']*'|"(?:[^"\\`$]|\$(?!\()|\\.)*")*$/;
-const REDEFINES_AWK = /\balias\b|\bfunction\b|\bg?awk[ \t]*\(/;
+const WHOLE_ORCA_MESSAGE = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.][\\w:.-]*)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
+const MESSAGE_TEXT = new RegExp(`(--(?:subject|body|question)[ \\t]+)${QUOTED}`, 'g');
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -42,11 +37,9 @@ function pathSources(value, out = []) {
   return out;
 }
 
-// Blanks what a command only compares or sends, so it is not read as a path the command opens.
-function opened(command) {
-  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n').replace(TEST_MATCH, '$1=')
-    .replace(AWK_MATCH, (match, head, at, whole) => (REDEFINES_AWK.test(whole) || !CLOSED_QUOTES.test(whole.slice(0, at)) ? match : head));
-  return ORCA_MAIL.test(text) ? text.replace(MAIL_TEXT, "$1''") : text;
+function withoutMessageText(command) {
+  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n');
+  return WHOLE_ORCA_MESSAGE.test(text) ? text.replace(MESSAGE_TEXT, "$1''") : text;
 }
 
 function words(text, cwd, whole) {
@@ -110,7 +103,7 @@ function touched(input, config, configPath) {
   const cwd = input.cwd || process.cwd();
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
-  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? opened(t) : t));
+  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? withoutMessageText(t) : t));
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && isSearch(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
@@ -202,7 +195,10 @@ function main() {
   if (!denied.length) return;
   const [area, where] = denied[0];
   const what = area === EVERY_COMPARTMENT ? 'every compartment (a search rooted above Machine/Work/)' : area === BOUNDARY ? "the vault boundary's own files" : area === PERSONAL ? 'the personal vault' : 'compartment ' + area;
-  refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.`);
+  const hint = key(where) === key(os.homedir()) || key(where) === key(real(os.homedir()))
+    ? " A lone ~ counts as the home folder, also in bash =~ and awk's ~ operator: write such a script with the Write tool, or use awk's match()."
+    : '';
+  refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.${hint}`);
 }
 
 main();

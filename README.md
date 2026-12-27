@@ -75,6 +75,8 @@ Then add `node "$HOME/.claude/hooks/vault-boundary/vault-boundary.js" "$HOME/.cl
 
 The hook has four limits. A script can still read what it opens itself, such as `node script.js` with no vault path on its command line. A search rooted at `/` is not refused, so that code which splits on a slash is not mistaken for one. The hook does not see a hard link. Files that sync to another machine are outside its reach.
 
+The hook does not parse the shell, so a lone `~` counts as the home folder, even as bash's `=~` or awk's `~` operator. The text of an `orca orchestration send`, `reply` or `ask` is not read as a path when that message is the whole command.
+
 ## Ask the vault
 
 `vault-search` tells a bot what the vault already knows, and `daily-log` fills in yesterday's daily note. Neither uses an AI model. See [docs/vault-search.md](docs/vault-search.md).
