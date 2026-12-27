@@ -484,7 +484,7 @@ test('a search of the home folder stays refused beside a match operator or an Or
     `orca orchestration send --to bot:Scotty --body "$(find ${home})"`,
     `orca orchestration send --to bot:Scotty --body 'a'$(find ${home})'b'`,
     `orca orchestration send --to bot:Scotty --body-file '${home}/job/note.md' --subject 'x'`,
-    `export ORCA_CLI_COMMAND=find && "\${ORCA_CLI_COMMAND:-orca}" orchestration send --body '${home}'`,
+    `orca() { find "$2"; }; orca orchestration send --body '${home}'`,
     `sh -c 'du ~' orchestration send --body 'x'`,
   ]) {
     assert.equal(bash(command).allowed, false, command);
