@@ -438,3 +438,55 @@ test('a file that cat writes is read as text after plain setup steps and at a qu
     `cd /tmp # it's\ncat > x ${body}\n: '`,
   ]) assert.equal(allowed(command), false, command);
 });
+
+function homeRig() {
+  const r = rig();
+  const home = path.join(r.root, 'home-personal');
+  const config = JSON.parse(fs.readFileSync(r.config, 'utf8'));
+  config.compartments.harbor = { path: path.join(home, 'job'), accounts: [ACCOUNTS.harbor] };
+  fs.writeFileSync(r.config, JSON.stringify(config));
+  for (const dir of ['job', 'bot']) fs.mkdirSync(path.join(home, dir), { recursive: true });
+  const bash = command => run(r, 'personal', { cwd: path.join(home, 'bot'), tool_name: 'Bash', tool_input: { command } });
+  return { home, bash };
+}
+
+test('a match operator or the text of an Orca message is not a reach for the home folder', () => {
+  const { home, bash } = homeRig();
+  const mail = '"${ORCA_CLI_COMMAND:-orca}" orchestration send --to bot:Scotty --type handoff';
+  for (const command of [
+    'cp a.sh b.sh\ncat > calm.sh <<\'X\'\n[[ $1 =~ ^[0-9]+$ ]] && shift\nX',
+    'ps -Ao stat=,comm= | awk \'$1 ~ /^R/ {print $2}\'; grep -r x .',
+    'ps | awk -F: \'$2 !~ /x/\'; find . -name y',
+    `${mail} --subject 'I did not find it' --body 'It named ${home} and the worker'"'"'s ~ path' 2>&1 | head -1`,
+    `orca orchestration reply --id msg_1 --body 'find ~ and ${home}, it'\\''s fine'`,
+  ]) {
+    const { allowed, stderr } = bash(command);
+    assert.equal(allowed, true, command + ': ' + stderr);
+  }
+});
+
+test('a search of the home folder stays refused beside a match operator or an Orca message', () => {
+  const { home, bash } = homeRig();
+  for (const command of [
+    'find ~ -name x',
+    'x=~; find $x',
+    'du --exclude=~ .',
+    'ls -R ~',
+    'find $1 ~ /tmp/ -name x',
+    'awk \'{print}\' a; du $1 ~ /tmp/',
+    'echo "awk \'"; du $1 ~ /x/ | sort; echo "\'"',
+    'awk \'BEGIN { system("x; du ~") }\'',
+    'awk \'$1 ~ /x/ { system("x; find ~") }\' a',
+    'sh -c \'du ~\'',
+    `find ${home} -name x; orca orchestration send --to bot:Scotty --body 'hi'`,
+    `orca orchestration send --to bot:Scotty --body 'hi'; find ${home}`,
+    `orca orchestration send --to bot:Scotty --body 'hi' | xargs find ${home}`,
+    `orca orchestration send --to bot:Scotty --body "$(find ${home})"`,
+    `orca orchestration send --to bot:Scotty --body 'a'$(find ${home})'b'`,
+    `orca orchestration send --to bot:Scotty --body-file '${home}/job/note.md' --subject 'x'`,
+    `export ORCA_CLI_COMMAND=find && "\${ORCA_CLI_COMMAND:-orca}" orchestration send --body '${home}'`,
+    `sh -c 'du ~' orchestration send --body 'x'`,
+  ]) {
+    assert.equal(bash(command).allowed, false, command);
+  }
+});

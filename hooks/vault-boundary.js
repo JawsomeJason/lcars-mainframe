@@ -21,6 +21,11 @@ const REDIRECT = /\d*&?[<>]+&?\s*[^\s|;&]+/g;
 const SHELL_WORD = /(?:[\w.\/~-]|\$\w|\$\{\w+\}|"(?:[\w.\/~ -]|\$\w|\$\{\w+\})*"|'[\w.\/~ -]*')+/.source;
 const SETUP_STEP = `(?:(?:mkdir|cd|touch|chmod)(?:[ \\t]+${SHELL_WORD})+|[A-Za-z]=${SHELL_WORD})[ \\t]*(?:&&|;|\\n)[ \\t\\n]*`;
 const OPENING_HEREDOC_WRITES = new RegExp(`((?:${SETUP_STEP})*cat[ \\t]*>>?[ \\t]*${SHELL_WORD}[ \\t]*(?<![ \\t>]\\d+)<<[ \\t]*(['"])(\\w+)\\2\\n)(?:[^\\n]*\\n)*?\\3(?:\\n|$)`, 'gy');
+const QUOTED = /'[^']*'(?:(?:"'"|\\')'[^']*')*/.source;
+const ORCA_MAIL = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.-]+)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
+const MAIL_TEXT = new RegExp(`(--(?:subject|body|question)[ \\t]+)${QUOTED}`, 'g');
+const SHELL_MATCH = /(?<=[ \t])=~(?=[ \t])/g;
+const AWK_MATCH = /(\bg?awk(?:[ \t]+-F[ \t]*(?:'[^']*'|[^\s'"|;&]+))?[ \t]+'[ \t]*\$\w+[ \t]*)!?~(?=[ \t]*\/(?:\\.|[^\/\\\n'])*\/[ \t]*[{'])/g;
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -32,6 +37,12 @@ function pathSources(value, out = []) {
   else if (Array.isArray(value)) value.forEach(v => pathSources(v, out));
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) if (!PAYLOAD_KEYS.has(k)) pathSources(v, out);
   return out;
+}
+
+// Blanks what a command only compares or sends, so it is not read as a path the command opens.
+function opened(command) {
+  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n').replace(SHELL_MATCH, '=').replace(AWK_MATCH, '$1');
+  return ORCA_MAIL.test(text) ? text.replace(MAIL_TEXT, "$1''") : text;
 }
 
 function words(text, cwd, whole) {
@@ -95,7 +106,7 @@ function touched(input, config, configPath) {
   const cwd = input.cwd || process.cwd();
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
-  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? t.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n') : t));
+  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? opened(t) : t));
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && isSearch(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
