@@ -21,6 +21,9 @@ const REDIRECT = /\d*&?[<>]+&?\s*[^\s|;&]+/g;
 const SHELL_WORD = /(?:[\w.\/~-]|\$\w|\$\{\w+\}|"(?:[\w.\/~ -]|\$\w|\$\{\w+\})*"|'[\w.\/~ -]*')+/.source;
 const SETUP_STEP = `(?:(?:mkdir|cd|touch|chmod)(?:[ \\t]+${SHELL_WORD})+|[A-Za-z]=${SHELL_WORD})[ \\t]*(?:&&|;|\\n)[ \\t\\n]*`;
 const OPENING_HEREDOC_WRITES = new RegExp(`((?:${SETUP_STEP})*cat[ \\t]*>>?[ \\t]*${SHELL_WORD}[ \\t]*(?<![ \\t>]\\d+)<<[ \\t]*(['"])(\\w+)\\2\\n)(?:[^\\n]*\\n)*?\\3(?:\\n|$)`, 'gy');
+const QUOTED = /'[^']*'(?:(?:"'"|\\')'[^']*')*/.source;
+const WHOLE_ORCA_MESSAGE = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.][\\w:.-]*)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
+const MESSAGE_TEXT = new RegExp(`(--(?:subject|body|question)[ \\t]+)${QUOTED}`, 'g');
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -32,6 +35,11 @@ function pathSources(value, out = []) {
   else if (Array.isArray(value)) value.forEach(v => pathSources(v, out));
   else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) if (!PAYLOAD_KEYS.has(k)) pathSources(v, out);
   return out;
+}
+
+function withoutMessageText(command) {
+  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n');
+  return WHOLE_ORCA_MESSAGE.test(text) ? text.replace(MESSAGE_TEXT, "$1''") : text;
 }
 
 function words(text, cwd, whole) {
@@ -95,7 +103,7 @@ function touched(input, config, configPath) {
   const cwd = input.cwd || process.cwd();
   const tool = input.tool_name || '';
   const toolInput = input.tool_input || {};
-  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? t.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n') : t));
+  const texts = pathSources(toolInput).map(t => (tool === 'Bash' ? withoutMessageText(t) : t));
   const search = SEARCH_TOOL.test(tool) || (tool === 'Bash' && isSearch(texts.join('\n')));
   const vault = path.resolve(config.vault);
   const roots = [vault, real(vault)].map(v => ({ vault: key(v), work: key(path.join(v, 'Machine', 'Work')) }));
@@ -187,7 +195,10 @@ function main() {
   if (!denied.length) return;
   const [area, where] = denied[0];
   const what = area === EVERY_COMPARTMENT ? 'every compartment (a search rooted above Machine/Work/)' : area === BOUNDARY ? "the vault boundary's own files" : area === PERSONAL ? 'the personal vault' : 'compartment ' + area;
-  refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.`);
+  const hint = key(where) === key(os.homedir()) || key(where) === key(real(os.homedir()))
+    ? " A lone ~ counts as the home folder, also in bash =~ and awk's ~ operator. Write such a script with the Write tool, or use awk's match()."
+    : '';
+  refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.${hint}`);
 }
 
 main();
