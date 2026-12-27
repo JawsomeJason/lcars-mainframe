@@ -469,6 +469,13 @@ test('a search of the home folder stays refused beside a match operator or an Or
   const { home, bash } = homeRig();
   for (const command of [
     'find ~ -name x',
+    `orca orchestration send${' --a'.repeat(60)} ; find ${home}`,
+    'cat \'awk \'$x ~/job/\'note.md\'',
+    'ls -R \'awk \'$x ~ /none/\'\'',
+    'echo "a\\"; awk "; du \'; awk \'$x ~ /none/\'\'',
+    'F=\'ls -R\'; awk() { eval "$1"; }; awk \'$F ~ /none/\'',
+    'make -s -f - <<\'M\'\nD =~ \nall:\n\tfind $(D) -name x\nM',
+    's=\'D =~ \'; eval " find ${s#*=} -name x"',
     'x=~; find $x',
     'du --exclude=~ .',
     'ls -R ~',

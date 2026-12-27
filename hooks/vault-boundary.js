@@ -22,10 +22,13 @@ const SHELL_WORD = /(?:[\w.\/~-]|\$\w|\$\{\w+\}|"(?:[\w.\/~ -]|\$\w|\$\{\w+\})*"
 const SETUP_STEP = `(?:(?:mkdir|cd|touch|chmod)(?:[ \\t]+${SHELL_WORD})+|[A-Za-z]=${SHELL_WORD})[ \\t]*(?:&&|;|\\n)[ \\t\\n]*`;
 const OPENING_HEREDOC_WRITES = new RegExp(`((?:${SETUP_STEP})*cat[ \\t]*>>?[ \\t]*${SHELL_WORD}[ \\t]*(?<![ \\t>]\\d+)<<[ \\t]*(['"])(\\w+)\\2\\n)(?:[^\\n]*\\n)*?\\3(?:\\n|$)`, 'gy');
 const QUOTED = /'[^']*'(?:(?:"'"|\\')'[^']*')*/.source;
-const ORCA_MAIL = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.-]+)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
+const ORCA_MAIL = new RegExp(`^\\s*(?:orca(?:-ide|-dev)?|"\\$\\{ORCA_CLI_COMMAND:-orca\\}")[ \\t]+orchestration[ \\t]+(?:send|reply|ask)(?:[ \\t]+--(?:subject|body|question)[ \\t]+${QUOTED}|[ \\t]+--[a-z-]+(?:[ \\t]+[\\w:.][\\w:.-]*)?)+(?:[ \\t]+2>&1)?(?:[ \\t]*\\|[ \\t]*(?:head|tail)(?:[ \\t]+-(?:n[ \\t]*)?\\d+)?)?\\s*$`);
 const MAIL_TEXT = new RegExp(`(--(?:subject|body|question)[ \\t]+)${QUOTED}`, 'g');
-const SHELL_MATCH = /(?<=[ \t])=~(?=[ \t])/g;
-const AWK_MATCH = /(\bg?awk(?:[ \t]+-F[ \t]*(?:'[^']*'|[^\s'"|;&]+))?[ \t]+'[ \t]*\$\w+[ \t]*)!?~(?=[ \t]*\/(?:\\.|[^\/\\\n'])*\/[ \t]*[{'])/g;
+const TEST_MATCH = /((?:^|\n|;|&&|\|\||\bif|\bwhile)[ \t]*(?:![ \t]*)?\[\[[ \t]+"?\$\{?\w+\}?"?[ \t]+)=~(?=[ \t][^\n]*\]\])/g;
+const AWK_MATCH = /((?:^|[|;&\n]|\bdo )[ \t]*g?awk(?:[ \t]+-F[ \t]*(?:'[^']*'|[^\s'"|;&]+))?[ \t]+'[ \t]*\$\w+[ \t]*)!?~(?=[ \t]*\/(?:\\.|[^\/\\\n'])*\/[ \t]*[{'])/g;
+// Every quote before this point is closed, so the next one opens a string.
+const CLOSED_QUOTES = /^(?:[^'"\\#<`$]|\$(?!')|\\.|'[^']*'|"(?:[^"\\`$]|\$(?!\()|\\.)*")*$/;
+const REDEFINES_AWK = /\balias\b|\bfunction\b|\bg?awk[ \t]*\(/;
 const PERSONAL_STATE = path.join(os.homedir(), '.local', 'state', 'lcars');
 
 const key = p => p.normalize('NFC').toLowerCase().replace(/\/+$/, '') || '/';
@@ -41,7 +44,8 @@ function pathSources(value, out = []) {
 
 // Blanks what a command only compares or sends, so it is not read as a path the command opens.
 function opened(command) {
-  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n').replace(SHELL_MATCH, '=').replace(AWK_MATCH, '$1');
+  const text = command.replace(OPENING_HEREDOC_WRITES, '$1\n$3\n').replace(TEST_MATCH, '$1=')
+    .replace(AWK_MATCH, (match, head, at, whole) => (REDEFINES_AWK.test(whole) || !CLOSED_QUOTES.test(whole.slice(0, at)) ? match : head));
   return ORCA_MAIL.test(text) ? text.replace(MAIL_TEXT, "$1''") : text;
 }
 
