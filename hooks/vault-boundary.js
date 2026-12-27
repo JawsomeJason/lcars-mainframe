@@ -196,7 +196,7 @@ function main() {
   const [area, where] = denied[0];
   const what = area === EVERY_COMPARTMENT ? 'every compartment (a search rooted above Machine/Work/)' : area === BOUNDARY ? "the vault boundary's own files" : area === PERSONAL ? 'the personal vault' : 'compartment ' + area;
   const hint = key(where) === key(os.homedir()) || key(where) === key(real(os.homedir()))
-    ? " A lone ~ counts as the home folder, also in bash =~ and awk's ~ operator: write such a script with the Write tool, or use awk's match()."
+    ? " A lone ~ counts as the home folder, also in bash =~ and awk's ~ operator. Write such a script with the Write tool, or use awk's match()."
     : '';
   refuse(`this session's account (${label}) may not reach ${what}: ${where}. Work only inside your own area of the vault.${hint}`);
 }
